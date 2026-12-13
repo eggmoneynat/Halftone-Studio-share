@@ -182,6 +182,8 @@
 
   <section>
     <h2>AE로 옮기기</h2>
+    <label class="check"><input type="checkbox" id="st3"> 3단 구성 (프리컴프 안에 COLOR 사본 + TEXTURE 조정 레이어)</label>
+    <p class="note">끄면 2단: 원본 / HALFTONE 사본 한 레이어. 켜면 3단: 원본 / HALFTONE 프리컴프 [TEXTURE 조정 레이어 · COLOR 사본]. 결과는 같다.</p>
     <div class="btns">
       <button id="copy">AE 값 복사</button>
       <button id="png">PNG 저장</button>
@@ -189,7 +191,7 @@
     </div>
     <div class="btns"><a id="jsx" href="Halftone_Studio.jsx" download style="color:var(--acc);font-size:12px">AE 스크립트 받기 (Halftone_Studio.jsx)</a></div>
     <pre id="ae"></pre>
-    <p class="note">AE: 원본 레이어 선택 → File › Scripts › Run Script File… → Halftone_Studio.jsx → 창에 복사한 값을 붙여넣기 → 같은 이펙트 스택이 원본 위 새 레이어에 생긴다.</p>
+    <p class="note">AE: 원본 레이어 선택 → File › Scripts › Run Script File… → Halftone_Studio.jsx → 창에 복사한 값을 붙여넣기 → 같은 이펙트 스택이 원본 위에 생긴다 (2단: 새 레이어, 3단: 새 프리컴프).</p>
   </section>
 </aside>
 <main id="stage-wrap">
@@ -413,7 +415,7 @@ function run(prog, input, target, set) {
 // ---------- 상태 ----------
 var state = { view: 2, split: -1, hold: false, name: "" };
 var RANGES = ["tint_amt","lv_ib","lv_iw","lv_g","lv_ob","lv_ow","bl_r","bl_it","ba_g","ba_s","ba_ang","sb_r","sb_it","sb_ib","sb_iw","op"];
-var CHECKS = ["on_tint","on_lev","on_un","on_blur","on_ball","on_sbt","on_fill","bl_rep","checker"];
+var CHECKS = ["on_tint","on_lev","on_un","on_blur","on_ball","on_sbt","on_fill","bl_rep","checker","st3"];
 var SELECTS = ["bl_dim","bm","stage","ws"];
 var DEFAULTS = {};
 RANGES.concat(SELECTS, ["fill_c"]).forEach(function (id) { DEFAULTS[id] = $(id).value; });
@@ -506,7 +508,8 @@ function settings() {
     sizeByTone: { on: on("on_sbt"), radius: v("sb_r"), iterations: v("sb_it"), alphaInputBlack: v("sb_ib"), alphaInputWhite: v("sb_iw") },
     fill: { on: on("on_fill"), color: $("fill_c").value },
     composite: { mode: $("bm").selectedOptions[0].text, opacity: v("op") },
-    workingSpace: $("ws").value === "1" ? "Rec.709 Gamma 2.4" : "None"
+    workingSpace: $("ws").value === "1" ? "Rec.709 Gamma 2.4" : "None",
+    structure: on("st3") ? 3 : 2
   };
 }
 

@@ -7,6 +7,12 @@
       3. 창에 붙여넣고 "만들기". (비워 두면 기본값)
       → 원본 위에 "HALFTONE <원본 이름>" 레이어가 생기고, 아래 이펙트가 같은 순서·같은 값으로 들어간다.
 
+    구성 (페이지의 "3단 구성" 체크 = structure: 3)
+      2단 (기본): 원본 / HALFTONE 사본 (컬러 + 텍스처 이펙트를 한 레이어에)
+      3단:        원본 / HALFTONE 프리컴프 [ TEXTURE 조정 레이어 (Transform → Ball → Transform → Unmult → …)
+                                             COLOR 사본 (Tint → Levels → Fast Box Blur) ]
+                  컬러와 텍스처를 레이어로 나눠 따로 끄고 켜거나 텍스처만 바꿔 끼우기 좋다. 결과는 2단과 같다.
+
     이펙트 (AE 2026 번들):
       ① Tint → ② Levels → ③ Unmult → ④ Fast Box Blur
       → [각도 > 0: Transform(회전, Scale 100%)] → ⑤ CC Ball Action → [Transform(되돌림)]
@@ -24,7 +30,8 @@
         ball: { on: true, gridSpacing: 3, ballSize: 30, angle: 45 },
         sizeByTone: { on: false, radius: 4, iterations: 3, alphaInputBlack: 90, alphaInputWhite: 140 },
         fill: { on: false, color: "#ffffff" },
-        composite: { mode: "Normal", opacity: 100 }
+        composite: { mode: "Normal", opacity: 100 },
+        structure: 2
     };
 
     var comp = app.project.activeItem;
@@ -80,19 +87,35 @@
                   "Multiply": BlendingMode.MULTIPLY, "Overlay": BlendingMode.OVERLAY, "Soft Light": BlendingMode.SOFT_LIGHT };
 
     app.beginUndoGroup("Halftone Studio");
+    var L, P, C, T;   // L = 원본 위에 놓이는 결과 레이어, P = 3단의 프리컴프, C = 컬러 이펙트 레이어, T = 텍스처 이펙트 레이어
     try {
-        var L = src.duplicate();
-        L.name = "HALFTONE " + src.name.substr(0, 20);
+        var baseName = "HALFTONE " + src.name.substr(0, 20);
+        L = src.duplicate();
+        L.name = baseName;
         L.label = 9;
         L.moveBefore(src);
         // 원본 레이어에 이미 있던 이펙트는 그대로 두고 그 뒤에 쌓는다 (원본과 같은 그림에서 시작)
+        C = L; T = L;
+        if (S.structure == 3) {
+            // 사본을 프리컴프로 (위치·이펙트 그대로 안으로) → 안에 COLOR 사본 + TEXTURE 조정 레이어
+            var idx = L.index;
+            P = comp.layers.precompose([idx], baseName, true);
+            L = comp.layer(idx);
+            L.label = 9;
+            C = P.layer(1);
+            C.name = "COLOR " + src.name.substr(0, 20);
+            C.label = 9;
+            T = P.layers.addSolid([1, 1, 1], "TEXTURE", P.width, P.height, P.pixelAspect, P.duration);
+            T.adjustmentLayer = true;
+            T.label = 2;
+        }
 
         if (S.tint.on) {
-            var t = addFx(L, "ADBE Tint", "① Tint");
+            var t = addFx(C, "ADBE Tint", "① Tint");
             setv(t, "Amount to Tint", S.tint.amount);
         }
         if (S.levels.on) {
-            var lv = addFx(L, "ADBE Easy Levels2", "② Levels");
+            var lv = addFx(C, "ADBE Easy Levels2", "② Levels");
             var sc = levScale(lv, "Input White");
             setv(lv, "Input Black", S.levels.inputBlack * sc);
             setv(lv, "Input White", S.levels.inputWhite * sc);
@@ -100,24 +123,24 @@
             setv(lv, "Output Black", S.levels.outputBlack * sc);
             setv(lv, "Output White", S.levels.outputWhite * sc);
         }
-        if (S.blur.on) addBoxBlur(L, "④ Fast Box Blur", S.blur.radius, S.blur.iterations, S.blur.dimensions, S.blur.repeatEdge);
+        if (S.blur.on) addBoxBlur(C, "④ Fast Box Blur", S.blur.radius, S.blur.iterations, S.blur.dimensions, S.blur.repeatEdge);
 
         if (S.ball.on) {
             var ang = S.ball.angle || 0;
             if (ang) {
-                var t1 = addFx(L, "ADBE Geometry2", "⑤a Screen In");
+                var t1 = addFx(T, "ADBE Geometry2", "⑤a Screen In");
                 setv(t1, "ADBE Geometry2-0011", 1);      // Uniform Scale
                 setv(t1, "ADBE Geometry2-0003", 100);    // Scale 100% (축소하지 않음, 2026-12-13 사용자 확인)
                 setv(t1, "ADBE Geometry2-0007", ang);    // Rotation
             }
-            var ba = addFx(L, "CC Ball Action", "⑤ CC Ball Action");
+            var ba = addFx(T, "CC Ball Action", "⑤ CC Ball Action");
             // AE 실측: 점 간격(px) = Grid Spacing × 2 + 2 (정수만)
             setv(ba, "Grid Spacing", Math.round(S.ball.gridSpacing));
             setv(ba, "Ball Size", S.ball.ballSize);
             // 기본 Shading은 -75(입체 공). 페이지는 평평한 점이라 0으로 맞춤
             setv(ba, "CC Ball Action-0010", S.ball.shading == null ? 0 : S.ball.shading);
             if (ang) {
-                var t2 = addFx(L, "ADBE Geometry2", "⑤b Screen Out");
+                var t2 = addFx(T, "ADBE Geometry2", "⑤b Screen Out");
                 setv(t2, "ADBE Geometry2-0011", 1);
                 setv(t2, "ADBE Geometry2-0003", 100);
                 setv(t2, "ADBE Geometry2-0007", -ang);
@@ -125,17 +148,17 @@
         }
         // Unmult는 Ball Action 뒤에: CC Ball Action은 반투명한 칸에 공을 그리지 않는다.
         // (Tint→Levels→Blur→Ball→Unmult는 Tint→Levels→Unmult→Blur→Ball과 같은 결과)
-        if (S.unmult.on) addFx(L, "ADBE Unmult", "③ Unmult");
+        if (S.unmult.on) addFx(T, "ADBE Unmult", "③ Unmult");
         if (S.sizeByTone.on) {
-            addBoxBlur(L, "⑥ Dot Blur", S.sizeByTone.radius, S.sizeByTone.iterations, 1, false);
-            var al = addFx(L, "ADBE Easy Levels2", "⑥ Dot Size (Alpha)");
+            addBoxBlur(T, "⑥ Dot Blur", S.sizeByTone.radius, S.sizeByTone.iterations, 1, false);
+            var al = addFx(T, "ADBE Easy Levels2", "⑥ Dot Size (Alpha)");
             setv(al, "Channel:", 5); // Alpha
             var asc = levScale(al, "Alpha Input White");
             setv(al, "Alpha Input Black", S.sizeByTone.alphaInputBlack * asc);
             setv(al, "Alpha Input White", S.sizeByTone.alphaInputWhite * asc);
         }
         if (S.fill.on) {
-            var f = addFx(L, "ADBE Fill", "⑦ Fill");
+            var f = addFx(T, "ADBE Fill", "⑦ Fill");
             setv(f, "Color", hexToRGB(S.fill.color));
         }
 
@@ -152,6 +175,7 @@
         } catch (e3) {}
     } catch (e) {
         try { if (L) L.remove(); } catch (e2) {}
+        try { if (P) P.remove(); } catch (e4) {}
         alert("Halftone Studio: " + e.toString() + "\n\n만들던 레이어는 지웠습니다. 원본은 그대로입니다.");
     }
     app.endUndoGroup();
