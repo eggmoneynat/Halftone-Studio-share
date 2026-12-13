@@ -130,17 +130,17 @@
       <div class="row norec"><label>Iterations <input type="number" class="num"></label><input type="range" id="bl_it" min="1" max="5" step="1" value="3"></div>
       <div class="row"><label>Blur Dimensions</label>
         <select id="bl_dim"><option value="0">Horizontal and Vertical</option><option value="1">Horizontal</option><option value="2">Vertical</option></select></div>
-      <label class="check"><input type="checkbox" id="bl_rep"> Repeat Edge Pixels</label>
+      <label class="check"><input type="checkbox" id="bl_rep" checked> Repeat Edge Pixels</label>
     </div>
   </section>
 
   <section id="s-ball">
     <h2><input type="checkbox" id="on_ball" checked><span class="n">⑤</span> CC Ball Action <span class="mn">CC Ball Action</span></h2>
     <div class="body">
-      <div class="row"><label>Grid Spacing <input type="number" class="num"></label><input type="range" id="ba_g" min="2" max="80" step="1" value="3"></div>
+      <div class="row"><label>Grid Spacing <input type="number" class="num"></label><input type="range" id="ba_g" min="1" max="40" step="1" value="3"></div>
       <div class="row"><label>Ball Size <input type="number" class="num"></label><input type="range" id="ba_s" min="0" max="200" step="1" value="30"></div>
       <div class="row"><label>망점 각도 (Transform으로 회전, °) <input type="number" class="num"></label><input type="range" id="ba_ang" min="0" max="90" step="1" value="45"></div>
-      <p class="note">각도 0이 AE와 가장 정확하다. 각도를 주면 AE에서는 Transform(축소·회전) → Ball → Transform(되돌림)으로 만든다.</p>
+      <p class="note">각도를 주면 AE에서는 Transform(회전, Scale 100%) → Ball → Transform(되돌림)으로 만든다. 점 간격·크기는 각도와 관계없이 같다.</p>
     </div>
   </section>
 
@@ -203,9 +203,6 @@ if (!gl) { document.body.innerHTML = "<p style='padding:20px'>WebGL2를 쓸 수 
 var FLOAT_OK = !!gl.getExtension("EXT_color_buffer_float");
 
 var MAX_SIDE = 2560;
-var SHRINK = 0.55;   // 망점 각도용 Transform 축소율 (AE 스크립트와 같게)
-// 각도를 줄 때 축소된 레이어에 쓸 Grid Spacing (AE 스크립트와 같은 식)
-function gridForAngle(G) { return Math.max(1, Math.round(((2*G + 2)*SHRINK - 2) / 2)); }
 // AE의 CC Ball Action은 불투명하지 않은 칸에 공을 그리지 않는다.
 // Fast Box Blur(Repeat Edge Pixels 끔)는 프레임 가장자리를 반투명하게 만들므로, 그 폭만큼 공을 빼야 AE와 같다.
 function edgeCut() {
@@ -261,9 +258,9 @@ var FS_BOX = HEAD + [
 "  o = s / w;",
 "}"].join("\n");
 
-// ⑤ CC Ball Action: 격자 칸 중심의 색·알파를 가진 원 (각도 > 0이면 축소·회전한 격자)
+// ⑤ CC Ball Action: 격자 칸 중심의 색·알파를 가진 원 (각도 > 0이면 회전한 격자, Transform Scale 100%)
 var FS_BALL = HEAD + [
-"uniform float grid, diam, ang, shrink; uniform vec2 cut;",
+"uniform float grid, diam, ang; uniform vec2 cut;",
 "mat2 rot(float a){ float s=sin(a), c=cos(a); return mat2(c,s,-s,c); }",
 "void main(){",
 "  vec2 px = uv*res, ctr = res*0.5;",
@@ -274,7 +271,7 @@ var FS_BALL = HEAD + [
 "  vec4 c = texture(src, clamp(cpx, vec2(0.5), res-0.5)/res);",
 "  if (any(lessThan(cpx, cut)) || any(greaterThan(cpx, res-cut))) c = vec4(0.0);",  // AE: 블러로 반투명해진 가장자리 칸엔 공을 그리지 않음
 "  float R = 0.5*diam;",
-"  float m = clamp((R - length(q-cc))/max(shrink, 1.0) + 0.5, 0.0, 1.0);",   // 각도를 주면 축소 후 되돌린 만큼 가장자리가 부드러움
+"  float m = clamp(R - length(q-cc) + 0.5, 0.0, 1.0);",
 "  o = c*m;",
 "}"].join("\n");
 
@@ -395,14 +392,13 @@ function render() {
   var angle = v("ba_ang");
   // AE 실측 (2026-12-13): 점 간격(px) = Grid Spacing × 2 + 2, 점 지름(px) ≈ 간격 × Ball Size / 50 − 1, Grid Spacing은 정수
   var G = Math.round(v("ba_g")), gridEff, diamEff;
-  if (angle > 0) { var Gs = gridForAngle(G), ps = 2*Gs + 2; gridEff = ps / SHRINK; diamEff = Math.max(0, ps*v("ba_s")/50 - 1) / SHRINK; }
-  else { gridEff = 2*G + 2; diamEff = Math.max(0, gridEff*v("ba_s")/50 - 1); }
+  gridEff = 2*G + 2; diamEff = Math.max(0, gridEff*v("ba_s")/50 - 1);
   var cut = edgeCut();
   if (on("on_ball") && stage >= 5) {
     var dst = others(cur)[0];
     run(P.ball, cur, dst, function (p) {
       gl.uniform1f(p.u("grid"), gridEff); gl.uniform1f(p.u("diam"), diamEff); gl.uniform2f(p.u("cut"), cut[0], cut[1]);
-      gl.uniform1f(p.u("ang"), angle*Math.PI/180); gl.uniform1f(p.u("shrink"), angle > 0 ? 1/SHRINK : 1);
+      gl.uniform1f(p.u("ang"), angle*Math.PI/180);
     });
     cur = dst;
   }

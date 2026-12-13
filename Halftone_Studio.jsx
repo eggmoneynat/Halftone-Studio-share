@@ -9,19 +9,18 @@
 
     이펙트 (AE 2026 번들):
       ① Tint → ② Levels → ③ Unmult → ④ Fast Box Blur
-      → [각도 > 0: Transform(축소·회전)] → ⑤ CC Ball Action → [Transform(되돌림)]
+      → [각도 > 0: Transform(회전, Scale 100%)] → ⑤ CC Ball Action → [Transform(되돌림)]
       → ⑥ Fast Box Blur + Levels(Alpha)  (밝기→점 크기, 선택)
       → ⑦ Fill (점 색, 선택)
       레이어 모드·불투명도 = 페이지의 ⑧ 합성 값.
 */
 (function Halftone_Studio() {
-    var SHRINK = 55; // %, 망점 각도용 (테스트 페이지와 같게)
 
     var DEFAULT = {
         tint: { on: true, amount: 100 },
         levels: { on: true, inputBlack: 160, inputWhite: 255, gamma: 1, outputBlack: 0, outputWhite: 255 },
         unmult: { on: true },
-        blur: { on: true, radius: 31, iterations: 3, dimensions: 1, repeatEdge: false },
+        blur: { on: true, radius: 31, iterations: 3, dimensions: 1, repeatEdge: true },
         ball: { on: true, gridSpacing: 3, ballSize: 30, angle: 45 },
         sizeByTone: { on: false, radius: 4, iterations: 3, alphaInputBlack: 90, alphaInputWhite: 140 },
         fill: { on: false, color: "#ffffff" },
@@ -108,20 +107,19 @@
             if (ang) {
                 var t1 = addFx(L, "ADBE Geometry2", "⑤a Screen In");
                 setv(t1, "ADBE Geometry2-0011", 1);      // Uniform Scale
-                setv(t1, "ADBE Geometry2-0003", SHRINK); // Scale (Height, Uniform이면 가로세로 같이)
+                setv(t1, "ADBE Geometry2-0003", 100);    // Scale 100% (축소하지 않음, 2026-12-13 사용자 확인)
                 setv(t1, "ADBE Geometry2-0007", ang);    // Rotation
             }
             var ba = addFx(L, "CC Ball Action", "⑤ CC Ball Action");
-            // AE 실측: 점 간격(px) = Grid Spacing × 2 + 2 (정수만). 각도를 주면 축소된 레이어에서 같은 간격이 되게 환산
-            var G = Math.round(S.ball.gridSpacing);
-            setv(ba, "Grid Spacing", ang ? Math.max(1, Math.round(((2 * G + 2) * SHRINK / 100 - 2) / 2)) : G);
+            // AE 실측: 점 간격(px) = Grid Spacing × 2 + 2 (정수만)
+            setv(ba, "Grid Spacing", Math.round(S.ball.gridSpacing));
             setv(ba, "Ball Size", S.ball.ballSize);
             // 기본 Shading은 -75(입체 공). 페이지는 평평한 점이라 0으로 맞춤
             setv(ba, "CC Ball Action-0010", S.ball.shading == null ? 0 : S.ball.shading);
             if (ang) {
                 var t2 = addFx(L, "ADBE Geometry2", "⑤b Screen Out");
                 setv(t2, "ADBE Geometry2-0011", 1);
-                setv(t2, "ADBE Geometry2-0003", 10000 / SHRINK);
+                setv(t2, "ADBE Geometry2-0003", 100);
                 setv(t2, "ADBE Geometry2-0007", -ang);
             }
         }
