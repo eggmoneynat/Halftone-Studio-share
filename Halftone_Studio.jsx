@@ -19,10 +19,10 @@
 
     var DEFAULT = {
         tint: { on: true, amount: 100 },
-        levels: { on: true, inputBlack: 228, inputWhite: 245, gamma: 1.28, outputBlack: 0, outputWhite: 255 },
+        levels: { on: true, inputBlack: 160, inputWhite: 255, gamma: 1, outputBlack: 0, outputWhite: 255 },
         unmult: { on: true },
-        blur: { on: true, radius: 70.5, iterations: 3, dimensions: 1, repeatEdge: false },
-        ball: { on: true, gridSpacing: 4, ballSize: 30, angle: 45 },
+        blur: { on: true, radius: 31, iterations: 3, dimensions: 1, repeatEdge: false },
+        ball: { on: true, gridSpacing: 3, ballSize: 30, angle: 45 },
         sizeByTone: { on: false, radius: 4, iterations: 3, alphaInputBlack: 90, alphaInputWhite: 140 },
         fill: { on: false, color: "#ffffff" },
         composite: { mode: "Normal", opacity: 100 }

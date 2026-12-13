@@ -110,9 +110,9 @@
   <section id="s-lev">
     <h2><input type="checkbox" id="on_lev" checked><span class="n">②</span> Levels <span class="mn">ADBE Easy Levels2</span></h2>
     <div class="body">
-      <div class="row"><label>Input Black <input type="number" class="num"></label><input type="range" id="lv_ib" min="0" max="255" step="1" value="228"></div>
-      <div class="row"><label>Input White <input type="number" class="num"></label><input type="range" id="lv_iw" min="0" max="255" step="1" value="245"></div>
-      <div class="row"><label>Gamma <input type="number" class="num"></label><input type="range" id="lv_g" min="0.1" max="3" step="0.01" value="1.28"></div>
+      <div class="row"><label>Input Black <input type="number" class="num"></label><input type="range" id="lv_ib" min="0" max="255" step="1" value="160"></div>
+      <div class="row"><label>Input White <input type="number" class="num"></label><input type="range" id="lv_iw" min="0" max="255" step="1" value="255"></div>
+      <div class="row"><label>Gamma <input type="number" class="num"></label><input type="range" id="lv_g" min="0.1" max="3" step="0.01" value="1"></div>
       <div class="row"><label>Output Black <input type="number" class="num"></label><input type="range" id="lv_ob" min="0" max="255" step="1" value="0"></div>
       <div class="row"><label>Output White <input type="number" class="num"></label><input type="range" id="lv_ow" min="0" max="255" step="1" value="255"></div>
     </div>
@@ -126,7 +126,7 @@
   <section id="s-blur">
     <h2><input type="checkbox" id="on_blur" checked><span class="n">④</span> Fast Box Blur <span class="mn">ADBE Box Blur2</span></h2>
     <div class="body">
-      <div class="row"><label>Blur Radius <input type="number" class="num"></label><input type="range" id="bl_r" min="0" max="150" step="0.5" value="70.5"></div>
+      <div class="row"><label>Blur Radius <input type="number" class="num"></label><input type="range" id="bl_r" min="0" max="150" step="0.5" value="31"></div>
       <div class="row norec"><label>Iterations <input type="number" class="num"></label><input type="range" id="bl_it" min="1" max="5" step="1" value="3"></div>
       <div class="row"><label>Blur Dimensions</label>
         <select id="bl_dim"><option value="0">Horizontal and Vertical</option><option value="1">Horizontal</option><option value="2">Vertical</option></select></div>
@@ -137,7 +137,7 @@
   <section id="s-ball">
     <h2><input type="checkbox" id="on_ball" checked><span class="n">⑤</span> CC Ball Action <span class="mn">CC Ball Action</span></h2>
     <div class="body">
-      <div class="row"><label>Grid Spacing <input type="number" class="num"></label><input type="range" id="ba_g" min="2" max="80" step="1" value="4"></div>
+      <div class="row"><label>Grid Spacing <input type="number" class="num"></label><input type="range" id="ba_g" min="2" max="80" step="1" value="3"></div>
       <div class="row"><label>Ball Size <input type="number" class="num"></label><input type="range" id="ba_s" min="0" max="200" step="1" value="30"></div>
       <div class="row"><label>망점 각도 (Transform으로 회전, °) <input type="number" class="num"></label><input type="range" id="ba_ang" min="0" max="90" step="1" value="45"></div>
       <p class="note">각도 0이 AE와 가장 정확하다. 각도를 주면 AE에서는 Transform(축소·회전) → Ball → Transform(되돌림)으로 만든다.</p>
