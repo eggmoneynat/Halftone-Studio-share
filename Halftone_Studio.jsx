@@ -59,6 +59,15 @@
         for (var k in DEFAULT) if (!S[k]) S[k] = DEFAULT[k];
     }
 
+    // ---------- 컴프 크기 환산 ----------
+    // 페이지는 올린 이미지 크기(imageSize)로 계산한다. Comp size(compSize)가 다르면 px 단위 값을 그 비율로 바꿔
+    // 화면 대비 같은 룩이 되게 한다 (이미지를 컴프에 가득 채운다고 봄). Ball Size·Levels 등 비율 값은 그대로.
+    var K = 1;
+    if (S.imageSize && S.compSize && S.imageSize.width > 0 && S.imageSize.height > 0)
+        K = Math.max(S.compSize.width / S.imageSize.width, S.compSize.height / S.imageSize.height);
+    // 점 간격(px) = Grid Spacing × 2 + 2 이므로 간격을 K배 한 뒤 Grid Spacing으로 되돌린다
+    var GRID = Math.max(1, Math.round(((2 * Math.round(S.ball.gridSpacing) + 2) * K - 2) / 2));
+
     // ---------- 도우미 ----------
     function addFx(layer, matchName, name) {
         var fx = layer.property("ADBE Effect Parade").addProperty(matchName);
@@ -97,7 +106,7 @@
         // 원본 레이어에 이미 있던 이펙트는 그대로 두고 그 뒤에 쌓는다 (원본과 같은 그림에서 시작)
         C = L; T = L;
         // 가장자리 여백 방지용 확장 폭 (아래 Edge Extend 참고)
-        var margin = S.ball.on ? (2 * Math.round(S.ball.gridSpacing) + 2) * 2 + 4 : 0;
+        var margin = S.ball.on ? (2 * GRID + 2) * 2 + 4 : 0;
         if (S.structure == 3) {
             // 사본을 프리컴프로 (위치·이펙트 그대로 안으로) → 안에 COLOR 사본 + TEXTURE 조정 레이어
             var idx = L.index;
@@ -132,7 +141,7 @@
             setv(lv, "Output Black", S.levels.outputBlack * sc);
             setv(lv, "Output White", S.levels.outputWhite * sc);
         }
-        if (S.blur.on) addBoxBlur(C, "④ Fast Box Blur", S.blur.radius, S.blur.iterations, S.blur.dimensions, S.blur.repeatEdge);
+        if (S.blur.on) addBoxBlur(C, "④ Fast Box Blur", S.blur.radius * K, S.blur.iterations, S.blur.dimensions, S.blur.repeatEdge);
 
         if (S.ball.on) {
             var ang = S.ball.angle || 0;
@@ -150,7 +159,7 @@
             }
             var ba = addFx(T, "CC Ball Action", "⑤ CC Ball Action");
             // AE 실측: 점 간격(px) = Grid Spacing × 2 + 2 (정수만)
-            setv(ba, "Grid Spacing", Math.round(S.ball.gridSpacing));
+            setv(ba, "Grid Spacing", GRID);   // 컴프 크기 환산 포함
             setv(ba, "Ball Size", S.ball.ballSize);
             // 기본 Shading은 -75(입체 공). 페이지는 평평한 점이라 0으로 맞춤
             setv(ba, "CC Ball Action-0010", S.ball.shading == null ? 0 : S.ball.shading);
@@ -165,7 +174,7 @@
         // (Tint→Levels→Blur→Ball→Unmult는 Tint→Levels→Unmult→Blur→Ball과 같은 결과)
         if (S.unmult.on) addFx(T, "ADBE Unmult", "③ Unmult");
         if (S.sizeByTone.on) {
-            addBoxBlur(T, "⑥ Dot Blur", S.sizeByTone.radius, S.sizeByTone.iterations, 1, false);
+            addBoxBlur(T, "⑥ Dot Blur", S.sizeByTone.radius * K, S.sizeByTone.iterations, 1, false);
             var al = addFx(T, "ADBE Easy Levels2", "⑥ Dot Size (Alpha)");
             setv(al, "Channel:", 5); // Alpha
             var asc = levScale(al, "Alpha Input White");

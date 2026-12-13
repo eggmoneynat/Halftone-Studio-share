@@ -114,8 +114,9 @@
     <h2>Comp size <span class="mn">AE 컴프 크기 (px)</span></h2>
     <div class="body">
       <div class="compsize"><input type="number" id="comp_w" min="16" max="8192" step="1" placeholder="가로"> <span>×</span> <input type="number" id="comp_h" min="16" max="8192" step="1" placeholder="세로">
-        <button id="comp_img" title="올린 이미지 크기로">이미지 크기</button></div>
-      <p class="note">이미지를 이 크기에 맞춰(가운데, 화면을 채우게) 계산한다. 블러 반경·점 간격 같은 px 값이 AE 컴프와 같아진다. 비우면 이미지 크기 그대로.<br>AE에서 원본 레이어가 컴프와 크기가 다르거나 Scale이 100%가 아니면, 이펙트는 그 레이어의 원래 크기로 계산된다.</p>
+        <button id="comp_img" title="올린 이미지 크기로 되돌리기">이미지 크기로</button></div>
+      <p class="note" id="comp_info">—</p>
+      <p class="note">기본값은 올린 이미지 크기. 화면은 그대로이고, AE로 옮길 때 px 단위 값(Fast Box Blur 반경, Grid Spacing 등)을 이 컴프 크기에 맞게 환산해 같은 룩으로 만든다.</p>
     </div>
   </section>
 
@@ -224,7 +225,7 @@ var gl = cv.getContext("webgl2", { preserveDrawingBuffer: true, premultipliedAlp
 if (!gl) { document.body.innerHTML = "<p style='padding:20px'>WebGL2를 쓸 수 없는 브라우저입니다. Chrome에서 열어 주세요.</p>"; return; }
 var FLOAT_OK = !!gl.getExtension("EXT_color_buffer_float");
 
-var MAX_SIDE = 4096;   // 계산 해상도 상한 (Comp size가 이보다 크면 줄여서 계산하고 알려 줌)
+var MAX_SIDE = 2560;
 // AE의 CC Ball Action은 불투명하지 않은 칸에 공을 그리지 않는다.
 // Fast Box Blur(Repeat Edge Pixels 끔)는 프레임 가장자리를 반투명하게 만들므로, 그 폭만큼 공을 빼야 AE와 같다.
 // CC Ball Action 점 면적 (흰 단색 레이어에서 AE 2026으로 측정, 2026-12-13). 칸 면적 대비 점이 덮는 비율.
@@ -504,6 +505,7 @@ function render() {
 
 var raf = 0;
 function draw() {
+  updateCompInfo();
   RANGES.forEach(function (id) { var n = numOf(id); if (n && document.activeElement !== n) n.value = $(id).value; });
   ["tint","lev","un","blur","ball","sbt","fill"].forEach(function (k) { $("on_" + k).closest("section").classList.toggle("off", !on("on_" + k)); });
   $("ae").textContent = JSON.stringify(settings(), null, 1);
@@ -524,24 +526,34 @@ function settings() {
     composite: { mode: $("bm").selectedOptions[0].text, opacity: v("op") },
     workingSpace: $("ws").value === "1" ? "Rec.709 Gamma 2.4" : "None",
     structure: on("st3") ? 3 : 2,
-    compSize: compSize() ? { width: compSize()[0], height: compSize()[1] } : { width: W, height: H }
+    imageSize: { width: W, height: H },
+    compSize: { width: compSize()[0], height: compSize()[1] }
   };
 }
 
 // ---------- 이미지 ----------
 function compSize() {
   var cw = Math.round(+$("comp_w").value || 0), ch = Math.round(+$("comp_h").value || 0);
-  return (cw >= 16 && ch >= 16) ? [cw, ch] : null;
+  return (cw >= 16 && ch >= 16) ? [cw, ch] : [W, H];
+}
+// AE로 옮길 때 px 값 배율: 이미지를 컴프에 가득 채운다고 보고 (비율이 같으면 가로 비율과 같음)
+function compScale() { var cs = compSize(); return W && H ? Math.max(cs[0] / W, cs[1] / H) : 1; }
+// 페이지 값 → 지정한 컴프에서의 AE 값 (jsx와 같은 식)
+function aeGrid(G, k) { return Math.max(1, Math.round(((2*G + 2) * k - 2) / 2)); }
+function updateCompInfo() {
+  var cs = compSize(), k = compScale(), el = $("comp_info");
+  if (!el) return;
+  if (Math.abs(k - 1) < 1e-6) { el.textContent = "AE 컴프 " + cs[0] + "×" + cs[1] + " · 이미지와 같은 크기라 값 그대로 옮김"; return; }
+  var G = Math.round(v("ba_g")), g2 = aeGrid(G, k);
+  el.textContent = "AE 컴프 " + cs[0] + "×" + cs[1] + " · 배율 ×" + (+k.toFixed(3)) + " → AE에서 Fast Box Blur " + (+(v("bl_r")*k).toFixed(1)) +
+    ", Grid Spacing " + g2 + " (점 간격 " + (2*g2 + 2) + "px, 페이지 " + (2*G + 2) + "px × " + (+k.toFixed(3)) + " = " + (+((2*G + 2)*k).toFixed(1)) + "px)";
 }
 function setImage(source, name) {
   state.src = source;
   var w = source.naturalWidth || source.width, h = source.naturalHeight || source.height;
-  var cs = compSize(), tw = cs ? cs[0] : w, th = cs ? cs[1] : h;
-  var s = Math.min(1, MAX_SIDE / Math.max(tw, th));
-  var c = document.createElement("canvas"); c.width = Math.round(tw*s); c.height = Math.round(th*s);
-  // 컴프 크기에 맞춰 가운데 정렬, 화면을 채우게 (비율이 같으면 그대로 늘리거나 줄임)
-  var k = Math.max(c.width / w, c.height / h), dw = w*k, dh = h*k;
-  c.getContext("2d").drawImage(source, (c.width - dw)/2, (c.height - dh)/2, dw, dh);
+  var s = Math.min(1, MAX_SIDE / Math.max(w, h));
+  var c = document.createElement("canvas"); c.width = Math.round(w*s); c.height = Math.round(h*s);
+  c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
   var nt = mkTex(c.width, c.height, c);   // file:// 등으로 막히면 여기서 예외
   W = cv.width = c.width; H = cv.height = c.height;
   if (texOrig) gl.deleteTexture(texOrig);
@@ -549,8 +561,9 @@ function setImage(source, name) {
   texOrig = nt;
   T = [mkTex(W, H), mkTex(W, H), mkTex(W, H), mkTex(W, H)];
   state.name = name;
-  $("info").textContent = name + " · 이미지 " + w + "×" + h + (cs ? " → 컴프 " + tw + "×" + th : "") +
-    (s < 1 ? " · 계산은 " + W + "×" + H + "로 축소 (px 값이 AE와 달라짐)" : "") + (FLOAT_OK ? "" : " · 8bit 계산");
+  $("info").textContent = name + " · " + W + "×" + H + (s < 1 ? " (긴 변 " + MAX_SIDE + "px로 축소)" : "") + (FLOAT_OK ? "" : " · 8bit 계산");
+  // Comp size 기본값 = 이미지(계산) 크기
+  $("comp_w").value = W; $("comp_h").value = H;
   updateTags(); draw();
 }
 function sample() {
@@ -629,18 +642,13 @@ $("zoom").onclick = function () { var a = $("stage-wrap").classList.toggle("actu
 $("hold").onmousedown = function () { state.hold = true; draw(); };
 
 // Comp size: 바꾸면 이미지를 그 크기로 다시 만든다
-function applyComp() { if (state.src) setImage(state.src, state.name); }
+function applyComp() { draw(); }
 ["comp_w", "comp_h"].forEach(function (id) {
   $(id).addEventListener("change", applyComp);
   $(id).addEventListener("keydown", function (e) { e.stopPropagation(); if (e.key === "Enter") this.blur(); });
   $(id).addEventListener("focus", function () { this.select(); });
 });
-$("comp_img").onclick = function () {
-  if (!state.src) return;
-  $("comp_w").value = state.src.naturalWidth || state.src.width;
-  $("comp_h").value = state.src.naturalHeight || state.src.height;
-  applyComp();
-};
+$("comp_img").onclick = function () { $("comp_w").value = W; $("comp_h").value = H; draw(); };
 $("reset").onclick = function () {
   RANGES.concat(SELECTS, ["fill_c"]).forEach(function (id) { $(id).value = DEFAULTS[id]; });
   CHECKS.forEach(function (id) { $(id).checked = DEFAULTS[id]; });
