@@ -143,6 +143,13 @@
         L.property("ADBE Transform Group").property("ADBE Opacity").setValue(S.composite.opacity);
         src.selected = false;
         L.selected = true;
+        // 페이지는 AE 작업 색 공간을 흉내 내서 계산한다. 다르면 결과 밝기가 달라지므로 알려 준다
+        try {
+            var wsNow = String(app.project.workingSpace || "None");
+            var wsPage = S.workingSpace || "Rec.709 Gamma 2.4";
+            if (wsNow.toLowerCase().indexOf(wsPage === "None" ? "none" : "2.4") < 0 && !(wsPage === "None" && (wsNow === "" || /srgb/i.test(wsNow))))
+                alert("Halftone Studio: 완료.\n\n참고: 이 프로젝트의 작업 색 공간은 \"" + wsNow + "\"이고, 페이지는 \"" + wsPage + "\" 기준으로 맞췄습니다.\n밝기가 페이지와 조금 다를 수 있습니다.");
+        } catch (e3) {}
     } catch (e) {
         try { if (L) L.remove(); } catch (e2) {}
         alert("Halftone Studio: " + e.toString() + "\n\n만들던 레이어는 지웠습니다. 원본은 그대로입니다.");

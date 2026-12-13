@@ -92,6 +92,12 @@
         <option value="6" selected>⑥ 마지막 단계까지 (전부)</option>
       </select>
     </div>
+    <div class="row"><label>AE 작업 색 공간 (Project Settings › Color)</label>
+      <select id="ws">
+        <option value="1" selected>Rec.709 Gamma 2.4 (AE 2026 새 프로젝트 기본)</option>
+        <option value="0">None / sRGB</option>
+      </select>
+    </div>
     <label class="check"><input type="checkbox" id="checker"> 효과만 보기 배경을 체커(투명)로</label>
     <div class="btns">
       <button id="split">좌우 비교</button>
@@ -205,6 +211,49 @@ var FLOAT_OK = !!gl.getExtension("EXT_color_buffer_float");
 var MAX_SIDE = 2560;
 // AE의 CC Ball Action은 불투명하지 않은 칸에 공을 그리지 않는다.
 // Fast Box Blur(Repeat Edge Pixels 끔)는 프레임 가장자리를 반투명하게 만들므로, 그 폭만큼 공을 빼야 AE와 같다.
+// CC Ball Action 점 면적 (흰 단색 레이어에서 AE 2026으로 측정, 2026-12-13). 칸 면적 대비 점이 덮는 비율.
+// 행 = Grid Spacing 1, 2, 3, 5, 10 / 열 = Ball Size 0, 10, 20, 30, 50, 70, 100
+var BALL_G = [1, 2, 3, 5, 10], BALL_S = [0, 10, 20, 30, 50, 70, 100];
+var BALL_COV = [
+  [0, 0.0074, 0.0392, 0.1382, 0.4025, 0.8500, 1],
+  [0, 0.0100, 0.0614, 0.1524, 0.4935, 0.9329, 1],
+  [0, 0.0098, 0.0674, 0.1724, 0.5496, 0.9619, 1],
+  [0, 0.0160, 0.0797, 0.2007, 0.6279, 0.9834, 1],
+  [0, 0.0173, 0.0967, 0.2423, 0.7030, 0.9940, 1]];
+function interp(xs, ys, x) {
+  if (x <= xs[0]) return ys[0];
+  for (var i = 1; i < xs.length; i++) if (x <= xs[i]) { var t = (x - xs[i-1]) / (xs[i] - xs[i-1]); return ys[i-1] + (ys[i] - ys[i-1]) * t; }
+  return ys[ys.length - 1];
+}
+function ballCoverage(G, S) {
+  var col = BALL_G.map(function (g, i) { return interp(BALL_S, BALL_COV[i], S); });
+  return interp(BALL_G, col, G);
+}
+// 페이지 셰이더가 실제로 칠하는 면적(픽셀 단위 안티앨리어싱 포함)이 AE 면적과 같아지는 지름을 찾는다.
+// 각도 0이면 픽셀 격자와 칸이 딱 맞으므로 그 위치 그대로, 각도가 있으면 여러 위치의 평균으로 계산
+function ballDiam(G, S, angled) {
+  // 실제 이미지(블러된 회색)에선 흰 단색보다 점이 약 5% 작게 나옴 (default.jpg, Grid 1·3에서 측정) → 0.95
+  var p = 2*G + 2, c = ballCoverage(G, S);
+  if (c >= 0.999) return p * 2;
+  c *= 0.95;
+  if (c <= 0) return 0;
+  var phases = angled ? [0, 0.25, 0.5, 0.75] : [0];
+  function cov(R) {
+    var sum = 0, n = 0;
+    phases.forEach(function (ph) {
+      var ss = angled ? 4 : 1;
+      for (var y = 0; y < p*ss; y++) for (var x = 0; x < p*ss; x++) {
+        var dx = (x + 0.5)/ss + ph - p/2, dy = (y + 0.5)/ss + ph*0.7 - p/2;
+        dx -= Math.round(dx / p) * p; dy -= Math.round(dy / p) * p;
+        sum += Math.min(1, Math.max(0, R - Math.sqrt(dx*dx + dy*dy) + 0.5)); n++;
+      }
+    });
+    return sum / n;
+  }
+  var lo = 0, hi = p;
+  for (var k = 0; k < 40; k++) { var mid = (lo + hi) / 2; if (cov(mid) < c) lo = mid; else hi = mid; }
+  return lo * 2;
+}
 function edgeCut() {
   if (!on("on_blur") || on("bl_rep")) return [0, 0];
   var r = v("bl_r"), it = Math.round(v("bl_it")), dim = +$("bl_dim").value;
@@ -230,10 +279,16 @@ var HEAD = "#version 300 es\nprecision highp float;\nin vec2 uv; out vec4 o;\nun
 
 // ①②③ Tint → Levels → Unmult  (출력은 프리멀티플라이드 RGBA)
 var FS_PRE = HEAD + [
-"uniform float tintOn, tintAmt, levOn, ib, iw, gam, ob, ow, unOn;",
+"uniform float tintOn, tintAmt, levOn, ib, iw, gam, ob, ow, unOn, ws;",
+"float s2l(float c){ return c <= 0.04045 ? c/12.92 : pow((c+0.055)/1.055, 2.4); }",
+"float l2s(float c){ return c <= 0.0031308 ? c*12.92 : 1.055*pow(c, 1.0/2.4) - 0.055; }",
+"vec3 toWS(vec3 c){ c = clamp(c, 0.0, 1.0); return pow(vec3(s2l(c.r), s2l(c.g), s2l(c.b)), vec3(1.0/2.4)); }",
+"vec3 fromWS(vec3 c){ c = pow(clamp(c, 0.0, 1.0), vec3(2.4)); return vec3(l2s(c.r), l2s(c.g), l2s(c.b)); }",
+
 "float lev(float x){ x = clamp((x-ib)/max(iw-ib, 1e-5), 0.0, 1.0); x = pow(x, 1.0/gam); return ob + (ow-ob)*x; }",
 "void main(){",
 "  vec3 c = texture(src, uv).rgb;",
+"  if (ws > 0.5) c = toWS(c);",   // AE는 sRGB 이미지를 작업 색 공간 값으로 바꾼 뒤 이펙트를 계산한다
 "  if (tintOn > 0.5){ float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(c, vec3(l), tintAmt); }",
 "  if (levOn > 0.5){ c = vec3(lev(c.r), lev(c.g), lev(c.b)); }",
 "  float a = 1.0;",
@@ -288,7 +343,12 @@ var FS_POST = HEAD + [
 
 // 최종 표시: 원본 / 효과만 / 합성 + 좌우 비교
 var FS_OUT = HEAD + [
-"uniform sampler2D orig; uniform int view, bm; uniform float op, split, checker;",
+"uniform sampler2D orig; uniform int view, bm; uniform float op, split, checker, ws;",
+"float s2l(float c){ return c <= 0.04045 ? c/12.92 : pow((c+0.055)/1.055, 2.4); }",
+"float l2s(float c){ return c <= 0.0031308 ? c*12.92 : 1.055*pow(c, 1.0/2.4) - 0.055; }",
+"vec3 toWS(vec3 c){ c = clamp(c, 0.0, 1.0); return pow(vec3(s2l(c.r), s2l(c.g), s2l(c.b)), vec3(1.0/2.4)); }",
+"vec3 fromWS(vec3 c){ c = pow(clamp(c, 0.0, 1.0), vec3(2.4)); return vec3(l2s(c.r), l2s(c.g), l2s(c.b)); }",
+
 "vec3 blend(vec3 a, vec3 b){",
 "  if (bm==1) return min(a+b, vec3(1.0));",
 "  if (bm==2) return 1.0-(1.0-a)*(1.0-b);",
@@ -301,15 +361,16 @@ var FS_OUT = HEAD + [
 "  vec3 base = texture(orig, uv).rgb;",
 "  if (split >= 0.0 && abs(px.x-split) < 1.0){ o = vec4(1.0); return; }",
 "  if (view==0 || (split >= 0.0 && px.x < split)){ o = vec4(base, 1.0); return; }",
+"  if (ws > 0.5) base = toWS(base);",
 "  vec4 fx = texture(src, uv);",
 "  float a = clamp(fx.a, 0.0, 1.0); vec3 col = a > 1e-5 ? fx.rgb/a : vec3(0.0);",
 "  if (view==1){",
 "    vec3 bg = vec3(0.0);",
 "    if (checker > 0.5){ vec2 g = floor(px/12.0); bg = vec3(mod(g.x+g.y, 2.0) < 1.0 ? 0.24 : 0.33); }",
-"    o = vec4(mix(bg, col, a), 1.0); return;",
+"    vec3 e = mix(bg, col, a); o = vec4(ws > 0.5 ? fromWS(e) : e, 1.0); return;",
 "  }",
 "  vec3 r = mix(base, blend(base, col), a*op);",
-"  o = vec4(r, 1.0);",
+"  o = vec4(ws > 0.5 ? fromWS(r) : r, 1.0);",   // AE 뷰어처럼 화면용으로 되돌림
 "}"].join("\n");
 
 function compile(fs) {
@@ -353,7 +414,7 @@ function run(prog, input, target, set) {
 var state = { view: 2, split: -1, hold: false, name: "" };
 var RANGES = ["tint_amt","lv_ib","lv_iw","lv_g","lv_ob","lv_ow","bl_r","bl_it","ba_g","ba_s","ba_ang","sb_r","sb_it","sb_ib","sb_iw","op"];
 var CHECKS = ["on_tint","on_lev","on_un","on_blur","on_ball","on_sbt","on_fill","bl_rep","checker"];
-var SELECTS = ["bl_dim","bm","stage"];
+var SELECTS = ["bl_dim","bm","stage","ws"];
 var DEFAULTS = {};
 RANGES.concat(SELECTS, ["fill_c"]).forEach(function (id) { DEFAULTS[id] = $(id).value; });
 CHECKS.forEach(function (id) { DEFAULTS[id] = $(id).checked; });
@@ -381,7 +442,7 @@ function render() {
   if (!texOrig) return;
   var stage = state.view === 1 ? +$("stage").value : 6;
   run(P.pre, texOrig, T[0], function (p) {
-    gl.uniform1f(p.u("tintOn"), on("on_tint") && stage >= 1 ? 1 : 0); gl.uniform1f(p.u("tintAmt"), v("tint_amt")/100);
+    gl.uniform1f(p.u("ws"), +$("ws").value); gl.uniform1f(p.u("tintOn"), on("on_tint") && stage >= 1 ? 1 : 0); gl.uniform1f(p.u("tintAmt"), v("tint_amt")/100);
     gl.uniform1f(p.u("levOn"), on("on_lev") && stage >= 2 ? 1 : 0);
     gl.uniform1f(p.u("ib"), v("lv_ib")/255); gl.uniform1f(p.u("iw"), v("lv_iw")/255); gl.uniform1f(p.u("gam"), v("lv_g"));
     gl.uniform1f(p.u("ob"), v("lv_ob")/255); gl.uniform1f(p.u("ow"), v("lv_ow")/255);
@@ -392,7 +453,7 @@ function render() {
   var angle = v("ba_ang");
   // AE 실측 (2026-12-13): 점 간격(px) = Grid Spacing × 2 + 2, 점 지름(px) ≈ 간격 × Ball Size / 50 − 1, Grid Spacing은 정수
   var G = Math.round(v("ba_g")), gridEff, diamEff;
-  gridEff = 2*G + 2; diamEff = Math.max(0, gridEff*v("ba_s")/50 - 1);
+  gridEff = 2*G + 2; diamEff = ballDiam(G, v("ba_s"), angle > 0);
   var cut = edgeCut();
   if (on("on_ball") && stage >= 5) {
     var dst = others(cur)[0];
@@ -416,7 +477,7 @@ function render() {
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texOrig);
   run(P.out, cur, null, function (p) {
     gl.uniform1i(p.u("orig"), 1);
-    gl.uniform1i(p.u("view"), state.hold ? 0 : state.view); gl.uniform1i(p.u("bm"), +$("bm").value);
+    gl.uniform1i(p.u("view"), state.hold ? 0 : state.view); gl.uniform1f(p.u("ws"), +$("ws").value); gl.uniform1i(p.u("bm"), +$("bm").value);
     gl.uniform1f(p.u("op"), v("op")/100); gl.uniform1f(p.u("checker"), on("checker") ? 1 : 0);
     gl.uniform1f(p.u("split"), state.split < 0 || state.hold ? -1 : state.split*W);
   });
@@ -444,7 +505,8 @@ function settings() {
     ball: { on: on("on_ball"), gridSpacing: v("ba_g"), ballSize: v("ba_s"), angle: v("ba_ang") },
     sizeByTone: { on: on("on_sbt"), radius: v("sb_r"), iterations: v("sb_it"), alphaInputBlack: v("sb_ib"), alphaInputWhite: v("sb_iw") },
     fill: { on: on("on_fill"), color: $("fill_c").value },
-    composite: { mode: $("bm").selectedOptions[0].text, opacity: v("op") }
+    composite: { mode: $("bm").selectedOptions[0].text, opacity: v("op") },
+    workingSpace: $("ws").value === "1" ? "Rec.709 Gamma 2.4" : "None"
   };
 }
 
