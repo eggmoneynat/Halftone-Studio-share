@@ -34,7 +34,7 @@
   .row.norec input.num { color:var(--norec); }
   .row.norec input.num:focus { border-color:var(--norec); }
   .row.norec input[type=range] { accent-color: var(--norec); }
-  .legend { display:flex; gap:12px; font-size:11px; color:var(--dim); margin:-4px 0 10px; }
+  .legend { display:flex; gap:10px; white-space:nowrap; font-size:11px; color:var(--dim); margin:-4px 0 10px; }
   .legend i { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; vertical-align:0; }
   .check { display:flex; align-items:center; gap:8px; font-size:12px; margin-bottom:8px; }
   .inline { display:flex; gap:10px; align-items:center; font-size:12px; margin-bottom:8px; }
@@ -66,7 +66,7 @@
 <aside>
   <h1>Halftone Studio</h1>
   <div class="sub">AE 2026 번들 이펙트를 같은 순서·같은 값으로 계산한다. 값을 맞춘 뒤 "AE 값 복사" → AE 스크립트에 붙여넣기.</div>
-  <div class="legend"><span><i style="background:var(--rec)"></i>조절 권장</span><span><i style="background:var(--norec)"></i>조절 비권장 (기본값 유지)</span><span>숫자는 클릭해서 직접 입력</span></div>
+  <div class="legend"><span><i style="background:var(--rec)"></i>조절 권장</span><span><i style="background:var(--norec)"></i>조절 비권장</span><span>숫자 클릭 = 직접 입력</span></div>
 
   <section>
     <h2>이미지</h2>
