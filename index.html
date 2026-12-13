@@ -545,7 +545,7 @@ function updateCompInfo() {
   if (!el) return;
   if (Math.abs(k - 1) < 1e-6) { el.textContent = "AE 컴프 " + cs[0] + "×" + cs[1] + " · 이미지와 같은 크기라 값 그대로 옮김"; return; }
   var G = Math.round(v("ba_g")), g2 = aeGrid(G, k);
-  el.textContent = "AE 컴프 " + cs[0] + "×" + cs[1] + " · 배율 ×" + (+k.toFixed(3)) + " → AE에서 Fast Box Blur " + (+(v("bl_r")*k).toFixed(1)) +
+  el.textContent = "AE 컴프 " + cs[0] + "×" + cs[1] + " · 배율 ×" + (+k.toFixed(3)) + " → AE에서 Fast Box Blur " + Math.round(v("bl_r")*k) +
     ", Grid Spacing " + g2 + " (점 간격 " + (2*g2 + 2) + "px, 페이지 " + (2*G + 2) + "px × " + (+k.toFixed(3)) + " = " + (+((2*G + 2)*k).toFixed(1)) + "px)";
 }
 function setImage(source, name) {

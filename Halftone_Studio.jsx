@@ -65,7 +65,7 @@
     var K = 1;
     if (S.imageSize && S.compSize && S.imageSize.width > 0 && S.imageSize.height > 0)
         K = Math.max(S.compSize.width / S.imageSize.width, S.compSize.height / S.imageSize.height);
-    // 점 간격(px) = Grid Spacing × 2 + 2 이므로 간격을 K배 한 뒤 Grid Spacing으로 되돌린다
+    // 환산한 값은 소수점 반올림 (사용자 요청). 점 간격(px) = Grid Spacing × 2 + 2 이므로 간격을 K배 한 뒤 Grid Spacing으로 되돌린다
     var GRID = Math.max(1, Math.round(((2 * Math.round(S.ball.gridSpacing) + 2) * K - 2) / 2));
 
     // ---------- 도우미 ----------
@@ -141,7 +141,7 @@
             setv(lv, "Output Black", S.levels.outputBlack * sc);
             setv(lv, "Output White", S.levels.outputWhite * sc);
         }
-        if (S.blur.on) addBoxBlur(C, "④ Fast Box Blur", S.blur.radius * K, S.blur.iterations, S.blur.dimensions, S.blur.repeatEdge);
+        if (S.blur.on) addBoxBlur(C, "④ Fast Box Blur", (K == 1 ? S.blur.radius : Math.round(S.blur.radius * K)), S.blur.iterations, S.blur.dimensions, S.blur.repeatEdge);
 
         if (S.ball.on) {
             var ang = S.ball.angle || 0;
@@ -174,7 +174,7 @@
         // (Tint→Levels→Blur→Ball→Unmult는 Tint→Levels→Unmult→Blur→Ball과 같은 결과)
         if (S.unmult.on) addFx(T, "ADBE Unmult", "③ Unmult");
         if (S.sizeByTone.on) {
-            addBoxBlur(T, "⑥ Dot Blur", S.sizeByTone.radius * K, S.sizeByTone.iterations, 1, false);
+            addBoxBlur(T, "⑥ Dot Blur", (K == 1 ? S.sizeByTone.radius : Math.round(S.sizeByTone.radius * K)), S.sizeByTone.iterations, 1, false);
             var al = addFx(T, "ADBE Easy Levels2", "⑥ Dot Size (Alpha)");
             setv(al, "Channel:", 5); // Alpha
             var asc = levScale(al, "Alpha Input White");
