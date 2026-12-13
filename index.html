@@ -22,8 +22,20 @@
   section h2 input { margin:0; }
   .row { margin-bottom:8px; }
   .row label { display:flex; justify-content:space-between; font-size:12px; margin-bottom:2px; }
-  .row label output { color:var(--acc); font-variant-numeric: tabular-nums; }
-  input[type=range] { width:100%; accent-color: var(--acc); margin:0; }
+  :root { --rec:#5aa9ff; --norec:#999999; }
+  .row label { align-items:center; }
+  .row input.num { width:64px; text-align:right; background:transparent; border:1px solid transparent; border-radius:4px;
+    color:var(--rec); font:inherit; font-variant-numeric: tabular-nums; padding:1px 4px; cursor:text; -moz-appearance:textfield; }
+  .row input.num::-webkit-outer-spin-button, .row input.num::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+  .row input.num:hover { border-color:var(--line); }
+  .row input.num:focus { outline:none; border-color:var(--rec); background:#141518; }
+  input[type=range] { width:100%; accent-color: var(--rec); margin:0; }
+  .row.norec label { color:var(--norec); }
+  .row.norec input.num { color:var(--norec); }
+  .row.norec input.num:focus { border-color:var(--norec); }
+  .row.norec input[type=range] { accent-color: var(--norec); }
+  .legend { display:flex; gap:12px; font-size:11px; color:var(--dim); margin:-4px 0 10px; }
+  .legend i { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; vertical-align:0; }
   .check { display:flex; align-items:center; gap:8px; font-size:12px; margin-bottom:8px; }
   .inline { display:flex; gap:10px; align-items:center; font-size:12px; margin-bottom:8px; }
   input[type=color] { width:34px; height:24px; border:1px solid var(--line); background:none; padding:0; border-radius:4px; }
@@ -54,6 +66,7 @@
 <aside>
   <h1>Halftone Studio</h1>
   <div class="sub">AE 2026 번들 이펙트를 같은 순서·같은 값으로 계산한다. 값을 맞춘 뒤 "AE 값 복사" → AE 스크립트에 붙여넣기.</div>
+  <div class="legend"><span><i style="background:var(--rec)"></i>조절 권장</span><span><i style="background:var(--norec)"></i>조절 비권장 (기본값 유지)</span><span>숫자는 클릭해서 직접 입력</span></div>
 
   <section>
     <h2>이미지</h2>
@@ -90,18 +103,18 @@
   <section id="s-tint">
     <h2><input type="checkbox" id="on_tint" checked><span class="n">①</span> Tint <span class="mn">ADBE Tint</span></h2>
     <div class="body">
-      <div class="row"><label>Amount to Tint (%) <output></output></label><input type="range" id="tint_amt" min="0" max="100" step="1" value="100"></div>
+      <div class="row norec"><label>Amount to Tint (%) <input type="number" class="num"></label><input type="range" id="tint_amt" min="0" max="100" step="1" value="100"></div>
     </div>
   </section>
 
   <section id="s-lev">
     <h2><input type="checkbox" id="on_lev" checked><span class="n">②</span> Levels <span class="mn">ADBE Easy Levels2</span></h2>
     <div class="body">
-      <div class="row"><label>Input Black <output></output></label><input type="range" id="lv_ib" min="0" max="255" step="1" value="200"></div>
-      <div class="row"><label>Input White <output></output></label><input type="range" id="lv_iw" min="0" max="255" step="1" value="245"></div>
-      <div class="row"><label>Gamma <output></output></label><input type="range" id="lv_g" min="0.1" max="3" step="0.01" value="1"></div>
-      <div class="row"><label>Output Black <output></output></label><input type="range" id="lv_ob" min="0" max="255" step="1" value="0"></div>
-      <div class="row"><label>Output White <output></output></label><input type="range" id="lv_ow" min="0" max="255" step="1" value="255"></div>
+      <div class="row"><label>Input Black <input type="number" class="num"></label><input type="range" id="lv_ib" min="0" max="255" step="1" value="228"></div>
+      <div class="row"><label>Input White <input type="number" class="num"></label><input type="range" id="lv_iw" min="0" max="255" step="1" value="245"></div>
+      <div class="row"><label>Gamma <input type="number" class="num"></label><input type="range" id="lv_g" min="0.1" max="3" step="0.01" value="1.28"></div>
+      <div class="row"><label>Output Black <input type="number" class="num"></label><input type="range" id="lv_ob" min="0" max="255" step="1" value="0"></div>
+      <div class="row"><label>Output White <input type="number" class="num"></label><input type="range" id="lv_ow" min="0" max="255" step="1" value="255"></div>
     </div>
   </section>
 
@@ -113,8 +126,8 @@
   <section id="s-blur">
     <h2><input type="checkbox" id="on_blur" checked><span class="n">④</span> Fast Box Blur <span class="mn">ADBE Box Blur2</span></h2>
     <div class="body">
-      <div class="row"><label>Blur Radius <output></output></label><input type="range" id="bl_r" min="0" max="150" step="0.5" value="20"></div>
-      <div class="row"><label>Iterations <output></output></label><input type="range" id="bl_it" min="1" max="5" step="1" value="3"></div>
+      <div class="row"><label>Blur Radius <input type="number" class="num"></label><input type="range" id="bl_r" min="0" max="150" step="0.5" value="70.5"></div>
+      <div class="row norec"><label>Iterations <input type="number" class="num"></label><input type="range" id="bl_it" min="1" max="5" step="1" value="3"></div>
       <div class="row"><label>Blur Dimensions</label>
         <select id="bl_dim"><option value="0">Horizontal and Vertical</option><option value="1">Horizontal</option><option value="2">Vertical</option></select></div>
       <label class="check"><input type="checkbox" id="bl_rep"> Repeat Edge Pixels</label>
@@ -124,9 +137,9 @@
   <section id="s-ball">
     <h2><input type="checkbox" id="on_ball" checked><span class="n">⑤</span> CC Ball Action <span class="mn">CC Ball Action</span></h2>
     <div class="body">
-      <div class="row"><label>Grid Spacing <output></output></label><input type="range" id="ba_g" min="2" max="80" step="1" value="14"></div>
-      <div class="row"><label>Ball Size <output></output></label><input type="range" id="ba_s" min="0" max="200" step="1" value="100"></div>
-      <div class="row"><label>망점 각도 (Transform으로 회전, °) <output></output></label><input type="range" id="ba_ang" min="0" max="90" step="1" value="0"></div>
+      <div class="row"><label>Grid Spacing <input type="number" class="num"></label><input type="range" id="ba_g" min="2" max="80" step="1" value="4"></div>
+      <div class="row"><label>Ball Size <input type="number" class="num"></label><input type="range" id="ba_s" min="0" max="200" step="1" value="30"></div>
+      <div class="row"><label>망점 각도 (Transform으로 회전, °) <input type="number" class="num"></label><input type="range" id="ba_ang" min="0" max="90" step="1" value="45"></div>
       <p class="note">각도 0이 AE와 가장 정확하다. 각도를 주면 AE에서는 Transform(축소·회전) → Ball → Transform(되돌림)으로 만든다.</p>
     </div>
   </section>
@@ -135,10 +148,10 @@
     <h2><input type="checkbox" id="on_sbt"><span class="n">⑥</span> 밝기→점 크기 <span class="mn">Box Blur2 + Levels(Alpha)</span></h2>
     <div class="body">
       <p class="note">공을 한 번 더 흐린 뒤 알파를 Levels로 자르면, 진한(불투명한) 공일수록 크게 남는다.</p>
-      <div class="row"><label>Blur Radius <output></output></label><input type="range" id="sb_r" min="0" max="40" step="0.5" value="4"></div>
-      <div class="row"><label>Iterations <output></output></label><input type="range" id="sb_it" min="1" max="5" step="1" value="3"></div>
-      <div class="row"><label>Alpha Input Black <output></output></label><input type="range" id="sb_ib" min="0" max="255" step="1" value="90"></div>
-      <div class="row"><label>Alpha Input White <output></output></label><input type="range" id="sb_iw" min="0" max="255" step="1" value="140"></div>
+      <div class="row"><label>Blur Radius <input type="number" class="num"></label><input type="range" id="sb_r" min="0" max="40" step="0.5" value="4"></div>
+      <div class="row norec"><label>Iterations <input type="number" class="num"></label><input type="range" id="sb_it" min="1" max="5" step="1" value="3"></div>
+      <div class="row"><label>Alpha Input Black <input type="number" class="num"></label><input type="range" id="sb_ib" min="0" max="255" step="1" value="90"></div>
+      <div class="row"><label>Alpha Input White <input type="number" class="num"></label><input type="range" id="sb_iw" min="0" max="255" step="1" value="140"></div>
     </div>
   </section>
 
@@ -158,7 +171,7 @@
         <option value="4">Overlay</option>
         <option value="5">Soft Light</option>
       </select></div>
-    <div class="row"><label>Opacity (%) <output></output></label><input type="range" id="op" min="0" max="100" step="1" value="100"></div>
+    <div class="row"><label>Opacity (%) <input type="number" class="num"></label><input type="range" id="op" min="0" max="100" step="1" value="100"></div>
   </section>
 
   <section>
@@ -391,7 +404,7 @@ function render() {
 
 var raf = 0;
 function draw() {
-  RANGES.forEach(function (id) { var o = $(id).parentNode.querySelector("output"); if (o) o.textContent = $(id).value; });
+  RANGES.forEach(function (id) { var n = numOf(id); if (n && document.activeElement !== n) n.value = $(id).value; });
   ["tint","lev","un","blur","ball","sbt","fill"].forEach(function (k) { $("on_" + k).closest("section").classList.toggle("off", !on("on_" + k)); });
   $("ae").textContent = JSON.stringify(settings(), null, 1);
   if (!raf) raf = requestAnimationFrame(function () { raf = 0; render(); });
@@ -446,6 +459,21 @@ function loadFile(f) {
 // ---------- UI ----------
 var VIEW_NAMES = ["원본 (Before)", "효과만 (Effect)", "합성 (After)"];
 RANGES.concat(["fill_c"]).forEach(function (id) { $(id).addEventListener("input", draw); });
+// 숫자 직접 입력: Enter·포커스 이동 때 반영, 슬라이더 범위를 넘으면 슬라이더 범위를 넓힘 (AE처럼 큰 값 허용)
+function numOf(id) { return $(id).parentNode.querySelector("input.num"); }
+RANGES.forEach(function (id) {
+  var r = $(id), n = numOf(id); if (!n) return;
+  n.step = r.step; n.min = r.min === "0" || +r.min > 0 ? r.min : "";
+  function apply() {
+    var x = parseFloat(n.value); if (isNaN(x)) { n.value = r.value; return; }
+    if (+r.min >= 0 && x < 0) x = 0;
+    if (x > +r.max) r.max = x; if (x < +r.min) r.min = x;
+    r.value = x; n.value = r.value; draw();
+  }
+  n.addEventListener("change", apply);
+  n.addEventListener("keydown", function (e) { if (e.key === "Enter") { apply(); n.blur(); } if (e.key === "Escape") { n.value = r.value; n.blur(); } });
+  n.addEventListener("focus", function () { n.select(); });
+});
 CHECKS.concat(SELECTS).forEach(function (id) { $(id).addEventListener("change", draw); });
 $("stage").addEventListener("change", function () { if (+$("stage").value < 6 && state.view !== 1) setView(1); });
 
