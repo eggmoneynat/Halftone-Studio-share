@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Halftone Studio</title>
+<style>
+  :root { --bg:#111214; --panel:#1a1c1f; --line:#2a2d31; --text:#e6e6e6; --dim:#8b9097; --acc:#5aa9ff; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; }
+  .app { display:grid; grid-template-columns: 310px 1fr; height:100vh; }
+  aside { background:var(--panel); border-right:1px solid var(--line); overflow-y:auto; overflow-x:hidden; padding:14px 14px 24px; }
+  h1 { font-size:15px; margin:0 0 2px; letter-spacing:.02em; }
+  .sub { color:var(--dim); font-size:11px; margin-bottom:12px; }
+  section { border:1px solid var(--line); border-radius:8px; padding:9px 10px 3px; margin-bottom:9px; }
+  section.off .body { opacity:.35; pointer-events:none; }
+  section h2 { display:flex; align-items:center; gap:7px; font-size:12px; font-weight:600; margin:0 0 8px; }
+  section h2 .n { color:var(--acc); font-variant-numeric: tabular-nums; }
+  section h2 .mn { margin-left:auto; font-size:10px; font-weight:400; color:var(--dim); font-family: ui-monospace, Menlo, monospace; }
+  section h2 input { margin:0; }
+  .row { margin-bottom:8px; }
+  .row label { display:flex; justify-content:space-between; font-size:12px; margin-bottom:2px; }
+  .row label output { color:var(--acc); font-variant-numeric: tabular-nums; }
+  input[type=range] { width:100%; accent-color: var(--acc); margin:0; }
+  .check { display:flex; align-items:center; gap:8px; font-size:12px; margin-bottom:8px; }
+  .inline { display:flex; gap:10px; align-items:center; font-size:12px; margin-bottom:8px; }
+  input[type=color] { width:34px; height:24px; border:1px solid var(--line); background:none; padding:0; border-radius:4px; }
+  button, select { background:#25282c; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 9px; font:inherit; cursor:pointer; }
+  button:hover, select:hover { border-color:#3b4046; }
+  select { width:100%; }
+  .btns { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+  .drop { border:1px dashed #3b4046; border-radius:8px; padding:11px; text-align:center; color:var(--dim); cursor:pointer; margin-bottom:6px; }
+  .drop.over { border-color:var(--acc); color:var(--text); }
+  main { position:relative; overflow:auto; display:flex; align-items:center; justify-content:center; background:#0b0c0d; }
+  main.actual { align-items:flex-start; justify-content:flex-start; }
+  canvas { max-width:calc(100% - 24px); max-height:calc(100vh - 24px); box-shadow:0 0 0 1px #222; }
+  main.actual canvas { max-width:none; max-height:none; margin:12px; }
+  canvas.splitting { cursor: ew-resize; }
+  .hud { position:fixed; right:12px; bottom:10px; z-index:2; background:rgba(20,22,25,.85); border:1px solid var(--line); border-radius:999px; padding:4px 10px; font-size:11px; color:var(--dim); }
+  .tag { position:fixed; z-index:2; background:rgba(20,22,25,.85); border:1px solid var(--line); border-radius:999px; padding:4px 10px; font-size:11px; display:none; }
+  .tag.show { display:block; }
+  .views { display:grid; grid-template-columns: repeat(3, 1fr); gap:4px; margin-bottom:8px; }
+  .views button { padding:7px 0 6px; font-size:12px; line-height:1.2; }
+  .views button.on, #split.on { border-color:var(--acc); color:var(--acc); }
+  .views small { display:block; font-size:10px; color:var(--dim); }
+  pre { white-space:pre-wrap; font-size:10.5px; color:var(--dim); background:#141518; border:1px solid var(--line); border-radius:6px; padding:8px; margin:0 0 8px; max-height:220px; overflow:auto; }
+  .note { font-size:11px; color:var(--dim); margin:0 0 8px; }
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <h1>Halftone Studio</h1>
+  <div class="sub">AE 2026 번들 이펙트를 같은 순서·같은 값으로 계산한다. 값을 맞춘 뒤 "AE 값 복사" → AE 스크립트에 붙여넣기.</div>
+
+  <section>
+    <h2>이미지</h2>
+    <div class="drop" id="drop">이미지를 끌어 놓기 · 클릭 · ⌘V</div>
+    <input type="file" id="file" accept="image/*" hidden>
+    <div class="note" id="info">—</div>
+  </section>
+
+  <section>
+    <h2>보기</h2>
+    <div class="views" id="views">
+      <button data-v="0" title="1">원본<small>Before</small></button>
+      <button data-v="1" title="2">효과만<small>Effect</small></button>
+      <button data-v="2" class="on" title="3">합성<small>After</small></button>
+    </div>
+    <div class="row"><label>효과만 보기에서 확인할 단계</label>
+      <select id="stage">
+        <option value="1">① Tint 까지</option>
+        <option value="2">② Levels 까지</option>
+        <option value="3">③ Unmult 까지</option>
+        <option value="4">④ Fast Box Blur 까지</option>
+        <option value="5">⑤ CC Ball Action 까지</option>
+        <option value="6" selected>⑥ 마지막 단계까지 (전부)</option>
+      </select>
+    </div>
+    <label class="check"><input type="checkbox" id="checker"> 효과만 보기 배경을 체커(투명)로</label>
+    <div class="btns">
+      <button id="split">좌우 비교</button>
+      <button id="zoom">1:1 보기</button>
+      <button id="hold">누르는 동안 원본</button>
+    </div>
+  </section>
+
+  <section id="s-tint">
+    <h2><input type="checkbox" id="on_tint" checked><span class="n">①</span> Tint <span class="mn">ADBE Tint</span></h2>
+    <div class="body">
+      <div class="row"><label>Amount to Tint (%) <output></output></label><input type="range" id="tint_amt" min="0" max="100" step="1" value="100"></div>
+    </div>
+  </section>
+
+  <section id="s-lev">
+    <h2><input type="checkbox" id="on_lev" checked><span class="n">②</span> Levels <span class="mn">ADBE Easy Levels2</span></h2>
+    <div class="body">
+      <div class="row"><label>Input Black <output></output></label><input type="range" id="lv_ib" min="0" max="255" step="1" value="200"></div>
+      <div class="row"><label>Input White <output></output></label><input type="range" id="lv_iw" min="0" max="255" step="1" value="245"></div>
+      <div class="row"><label>Gamma <output></output></label><input type="range" id="lv_g" min="0.1" max="3" step="0.01" value="1"></div>
+      <div class="row"><label>Output Black <output></output></label><input type="range" id="lv_ob" min="0" max="255" step="1" value="0"></div>
+      <div class="row"><label>Output White <output></output></label><input type="range" id="lv_ow" min="0" max="255" step="1" value="255"></div>
+    </div>
+  </section>
+
+  <section id="s-un">
+    <h2><input type="checkbox" id="on_un" checked><span class="n">③</span> Unmult <span class="mn">ADBE Unmult</span></h2>
+    <div class="body"><p class="note">검은 부분을 투명하게 (알파 = RGB 중 최댓값). 조절값 없음.</p></div>
+  </section>
+
+  <section id="s-blur">
+    <h2><input type="checkbox" id="on_blur" checked><span class="n">④</span> Fast Box Blur <span class="mn">ADBE Box Blur2</span></h2>
+    <div class="body">
+      <div class="row"><label>Blur Radius <output></output></label><input type="range" id="bl_r" min="0" max="150" step="0.5" value="20"></div>
+      <div class="row"><label>Iterations <output></output></label><input type="range" id="bl_it" min="1" max="5" step="1" value="3"></div>
+      <div class="row"><label>Blur Dimensions</label>
+        <select id="bl_dim"><option value="0">Horizontal and Vertical</option><option value="1">Horizontal</option><option value="2">Vertical</option></select></div>
+      <label class="check"><input type="checkbox" id="bl_rep"> Repeat Edge Pixels</label>
+    </div>
+  </section>
+
+  <section id="s-ball">
+    <h2><input type="checkbox" id="on_ball" checked><span class="n">⑤</span> CC Ball Action <span class="mn">CC Ball Action</span></h2>
+    <div class="body">
+      <div class="row"><label>Grid Spacing <output></output></label><input type="range" id="ba_g" min="2" max="80" step="1" value="14"></div>
+      <div class="row"><label>Ball Size <output></output></label><input type="range" id="ba_s" min="0" max="200" step="1" value="100"></div>
+      <div class="row"><label>망점 각도 (Transform으로 회전, °) <output></output></label><input type="range" id="ba_ang" min="0" max="90" step="1" value="0"></div>
+      <p class="note">각도 0이 AE와 가장 정확하다. 각도를 주면 AE에서는 Transform(축소·회전) → Ball → Transform(되돌림)으로 만든다.</p>
+    </div>
+  </section>
+
+  <section id="s-sbt" class="off">
+    <h2><input type="checkbox" id="on_sbt"><span class="n">⑥</span> 밝기→점 크기 <span class="mn">Box Blur2 + Levels(Alpha)</span></h2>
+    <div class="body">
+      <p class="note">공을 한 번 더 흐린 뒤 알파를 Levels로 자르면, 진한(불투명한) 공일수록 크게 남는다.</p>
+      <div class="row"><label>Blur Radius <output></output></label><input type="range" id="sb_r" min="0" max="40" step="0.5" value="4"></div>
+      <div class="row"><label>Iterations <output></output></label><input type="range" id="sb_it" min="1" max="5" step="1" value="3"></div>
+      <div class="row"><label>Alpha Input Black <output></output></label><input type="range" id="sb_ib" min="0" max="255" step="1" value="90"></div>
+      <div class="row"><label>Alpha Input White <output></output></label><input type="range" id="sb_iw" min="0" max="255" step="1" value="140"></div>
+    </div>
+  </section>
+
+  <section id="s-fill" class="off">
+    <h2><input type="checkbox" id="on_fill"><span class="n">⑦</span> Fill (점 색) <span class="mn">ADBE Fill</span></h2>
+    <div class="body"><div class="inline"><input type="color" id="fill_c" value="#ffffff"> Color</div></div>
+  </section>
+
+  <section>
+    <h2><span class="n">⑧</span> 원본 위 합성 <span class="mn">Layer Mode</span></h2>
+    <div class="row"><label>Mode</label>
+      <select id="bm">
+        <option value="0" selected>Normal</option>
+        <option value="1">Add</option>
+        <option value="2">Screen</option>
+        <option value="3">Multiply</option>
+        <option value="4">Overlay</option>
+        <option value="5">Soft Light</option>
+      </select></div>
+    <div class="row"><label>Opacity (%) <output></output></label><input type="range" id="op" min="0" max="100" step="1" value="100"></div>
+  </section>
+
+  <section>
+    <h2>AE로 옮기기</h2>
+    <div class="btns">
+      <button id="copy">AE 값 복사</button>
+      <button id="png">PNG 저장</button>
+      <button id="reset">기본값</button>
+    </div>
+    <div class="btns"><a id="jsx" href="Halftone_Studio.jsx" download style="color:var(--acc);font-size:12px">AE 스크립트 받기 (Halftone_Studio.jsx)</a></div>
+    <pre id="ae"></pre>
+    <p class="note">AE: 원본 레이어 선택 → File › Scripts › Run Script File… → Halftone_Studio.jsx → 창에 복사한 값을 붙여넣기 → 같은 이펙트 스택이 원본 위 새 레이어에 생긴다.</p>
+  </section>
+</aside>
+<main id="stage-wrap">
+  <canvas id="cv"></canvas>
+  <span class="tag" id="tagL">Before · 원본</span><span class="tag" id="tagR">After</span>
+  <div class="hud" id="hud">—</div>
+</main>
+</div>
+
+<script>
+(function () {
+"use strict";
+var $ = function (id) { return document.getElementById(id); };
+var cv = $("cv");
+var gl = cv.getContext("webgl2", { preserveDrawingBuffer: true, premultipliedAlpha: false, antialias: false });
+if (!gl) { document.body.innerHTML = "<p style='padding:20px'>WebGL2를 쓸 수 없는 브라우저입니다. Chrome에서 열어 주세요.</p>"; return; }
+var FLOAT_OK = !!gl.getExtension("EXT_color_buffer_float");
+
+var MAX_SIDE = 2560;
+var SHRINK = 0.55;   // 망점 각도용 Transform 축소율 (AE 스크립트와 같게)
+
+// ---------- 셰이더 ----------
+var VS = "#version 300 es\nin vec2 p; out vec2 uv; void main(){ uv = p*0.5+0.5; gl_Position = vec4(p,0.,1.); }";
+var HEAD = "#version 300 es\nprecision highp float;\nin vec2 uv; out vec4 o;\nuniform sampler2D src; uniform vec2 res;\n";
+
+// ①②③ Tint → Levels → Unmult  (출력은 프리멀티플라이드 RGBA)
+var FS_PRE = HEAD + [
+"uniform float tintOn, tintAmt, levOn, ib, iw, gam, ob, ow, unOn;",
+"float lev(float x){ x = clamp((x-ib)/max(iw-ib, 1e-5), 0.0, 1.0); x = pow(x, 1.0/gam); return ob + (ow-ob)*x; }",
+"void main(){",
+"  vec3 c = texture(src, uv).rgb;",
+"  if (tintOn > 0.5){ float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(c, vec3(l), tintAmt); }",
+"  if (levOn > 0.5){ c = vec3(lev(c.r), lev(c.g), lev(c.b)); }",
+"  float a = 1.0;",
+"  if (unOn > 0.5){ a = max(c.r, max(c.g, c.b)); }",
+"  o = vec4(c, a);",   // Unmult: 곧은 색 = c/a → 프리멀티하면 다시 c
+"}"].join("\n");
+
+// ④⑥ Fast Box Blur 한 방향 한 번 (프리멀티 상태로 평균)
+var FS_BOX = HEAD + [
+"uniform vec2 dir; uniform float rad; uniform float rep;",
+"vec4 tap(vec2 px){",
+"  if (rep < 0.5 && (px.x < 0.0 || px.y < 0.0 || px.x >= res.x || px.y >= res.y)) return vec4(0.0);",
+"  return texture(src, clamp(px, vec2(0.5), res-0.5)/res);",
+"}",
+"void main(){",
+"  vec2 px = uv*res;",
+"  float ri = floor(rad), fr = rad - ri;",
+"  vec4 s = vec4(0.0);",
+"  for (int i = -150; i <= 150; i++){ if (float(abs(i)) > ri) continue; s += tap(px + dir*float(i)); }",
+"  float w = 2.0*ri + 1.0;",
+"  if (fr > 0.0){ s += fr*(tap(px + dir*(ri+1.0)) + tap(px - dir*(ri+1.0))); w += 2.0*fr; }",
+"  o = s / w;",
+"}"].join("\n");
+
+// ⑤ CC Ball Action: 격자 칸 중심의 색·알파를 가진 원 (각도 > 0이면 축소·회전한 격자)
+var FS_BALL = HEAD + [
+"uniform float grid, bsize, ang, shrink;",
+"mat2 rot(float a){ float s=sin(a), c=cos(a); return mat2(c,s,-s,c); }",
+"void main(){",
+"  vec2 px = uv*res, ctr = res*0.5;",
+"  vec2 q = (ang != 0.0) ? rot(-ang)*(px-ctr) : px;",
+"  vec2 id = floor(q/grid);",
+"  vec2 cc = (id+0.5)*grid;",
+"  vec2 cpx = (ang != 0.0) ? rot(ang)*cc+ctr : cc;",
+"  vec4 c = texture(src, clamp(cpx, vec2(0.5), res-0.5)/res);",
+"  float R = 0.5*grid*bsize;",
+"  float m = clamp((R - length(q-cc))/max(shrink, 1.0) + 0.5, 0.0, 1.0);",   // 각도를 주면 축소 후 되돌린 만큼 가장자리가 부드러움
+"  o = c*m;",
+"}"].join("\n");
+
+// ⑥ Levels(Alpha) + ⑦ Fill
+var FS_POST = HEAD + [
+"uniform float sbtOn, aib, aiw, fillOn; uniform vec3 fillC;",
+"void main(){",
+"  vec4 c = texture(src, uv);",
+"  float a = c.a; vec3 col = a > 1e-5 ? c.rgb/a : vec3(0.0);",
+"  if (sbtOn > 0.5) a = clamp((a-aib)/max(aiw-aib, 1e-5), 0.0, 1.0);",
+"  if (fillOn > 0.5) col = fillC;",
+"  o = vec4(col*a, a);",
+"}"].join("\n");
+
+// 최종 표시: 원본 / 효과만 / 합성 + 좌우 비교
+var FS_OUT = HEAD + [
+"uniform sampler2D orig; uniform int view, bm; uniform float op, split, checker;",
+"vec3 blend(vec3 a, vec3 b){",
+"  if (bm==1) return min(a+b, vec3(1.0));",
+"  if (bm==2) return 1.0-(1.0-a)*(1.0-b);",
+"  if (bm==3) return a*b;",
+"  if (bm==4) return mix(2.0*a*b, 1.0-2.0*(1.0-a)*(1.0-b), step(0.5, a));",
+"  if (bm==5) return mix(a-(1.0-2.0*b)*a*(1.0-a), a+(2.0*b-1.0)*(sqrt(a)-a), step(0.5, b));",
+"  return b; }",
+"void main(){",
+"  vec2 px = uv*res;",
+"  vec3 base = texture(orig, uv).rgb;",
+"  if (split >= 0.0 && abs(px.x-split) < 1.0){ o = vec4(1.0); return; }",
+"  if (view==0 || (split >= 0.0 && px.x < split)){ o = vec4(base, 1.0); return; }",
+"  vec4 fx = texture(src, uv);",
+"  float a = clamp(fx.a, 0.0, 1.0); vec3 col = a > 1e-5 ? fx.rgb/a : vec3(0.0);",
+"  if (view==1){",
+"    vec3 bg = vec3(0.0);",
+"    if (checker > 0.5){ vec2 g = floor(px/12.0); bg = vec3(mod(g.x+g.y, 2.0) < 1.0 ? 0.24 : 0.33); }",
+"    o = vec4(mix(bg, col, a), 1.0); return;",
+"  }",
+"  vec3 r = mix(base, blend(base, col), a*op);",
+"  o = vec4(r, 1.0);",
+"}"].join("\n");
+
+function compile(fs) {
+  function sh(t, s) { var x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x);
+    if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; }
+  var p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+  gl.bindAttribLocation(p, 0, "p"); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  var cache = {};
+  p.u = function (n) { return cache[n] !== undefined ? cache[n] : (cache[n] = gl.getUniformLocation(p, n)); };
+  return p;
+}
+var P = { pre: compile(FS_PRE), box: compile(FS_BOX), ball: compile(FS_BALL), post: compile(FS_POST), out: compile(FS_OUT) };
+var vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+function mkTex(w, h, data) {
+  var t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  if (data) { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, data); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); }
+  else if (FLOAT_OK) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+  else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  t.fb = null; return t;
+}
+function fbOf(t) { if (!t.fb) { t.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); } return t.fb; }
+
+var W = 0, H = 0, texOrig = null, T = [];
+function run(prog, input, target, set) {
+  gl.useProgram(prog);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, target ? fbOf(target) : null);
+  gl.viewport(0, 0, W, H);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, input);
+  gl.uniform1i(prog.u("src"), 0); gl.uniform2f(prog.u("res"), W, H);
+  if (set) set(prog);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+// ---------- 상태 ----------
+var state = { view: 2, split: -1, hold: false, name: "" };
+var RANGES = ["tint_amt","lv_ib","lv_iw","lv_g","lv_ob","lv_ow","bl_r","bl_it","ba_g","ba_s","ba_ang","sb_r","sb_it","sb_ib","sb_iw","op"];
+var CHECKS = ["on_tint","on_lev","on_un","on_blur","on_ball","on_sbt","on_fill","bl_rep","checker"];
+var SELECTS = ["bl_dim","bm","stage"];
+var DEFAULTS = {};
+RANGES.concat(SELECTS, ["fill_c"]).forEach(function (id) { DEFAULTS[id] = $(id).value; });
+CHECKS.forEach(function (id) { DEFAULTS[id] = $(id).checked; });
+function v(id) { return parseFloat($(id).value); }
+function on(id) { return $(id).checked; }
+function hex(h) { return [1,3,5].map(function (i) { return parseInt(h.substr(i,2),16)/255; }); }
+function others(cur) { return [T[1], T[2], T[3]].filter(function (t) { return t !== cur; }); }
+
+// Fast Box Blur: iterations × (가로 → 세로)
+function boxBlur(input, radius, iters, dim, rep) {
+  if (radius <= 0) return input;
+  var cur = input, pair = others(input);
+  var dirs = dim === 0 ? [[1,0],[0,1]] : dim === 1 ? [[1,0]] : [[0,1]], n = 0;
+  for (var k = 0; k < iters; k++) {
+    for (var d = 0; d < dirs.length; d++) {
+      var dst = pair[n++ % 2], dd = dirs[d];
+      run(P.box, cur, dst, function (p) { gl.uniform2f(p.u("dir"), dd[0], dd[1]); gl.uniform1f(p.u("rad"), Math.min(radius, 150)); gl.uniform1f(p.u("rep"), rep ? 1 : 0); });
+      cur = dst;
+    }
+  }
+  return cur;
+}
+
+function render() {
+  if (!texOrig) return;
+  var stage = state.view === 1 ? +$("stage").value : 6;
+  run(P.pre, texOrig, T[0], function (p) {
+    gl.uniform1f(p.u("tintOn"), on("on_tint") && stage >= 1 ? 1 : 0); gl.uniform1f(p.u("tintAmt"), v("tint_amt")/100);
+    gl.uniform1f(p.u("levOn"), on("on_lev") && stage >= 2 ? 1 : 0);
+    gl.uniform1f(p.u("ib"), v("lv_ib")/255); gl.uniform1f(p.u("iw"), v("lv_iw")/255); gl.uniform1f(p.u("gam"), v("lv_g"));
+    gl.uniform1f(p.u("ob"), v("lv_ob")/255); gl.uniform1f(p.u("ow"), v("lv_ow")/255);
+    gl.uniform1f(p.u("unOn"), on("on_un") && stage >= 3 ? 1 : 0);
+  });
+  var cur = T[0];
+  if (on("on_blur") && stage >= 4) cur = boxBlur(cur, v("bl_r"), v("bl_it"), +$("bl_dim").value, on("bl_rep"));
+  var angle = v("ba_ang");
+  var gridEff = angle > 0 ? Math.max(1, Math.round(v("ba_g")*SHRINK)) / SHRINK : v("ba_g");
+  if (on("on_ball") && stage >= 5) {
+    var dst = others(cur)[0];
+    run(P.ball, cur, dst, function (p) {
+      gl.uniform1f(p.u("grid"), gridEff); gl.uniform1f(p.u("bsize"), v("ba_s")/100);
+      gl.uniform1f(p.u("ang"), angle*Math.PI/180); gl.uniform1f(p.u("shrink"), angle > 0 ? 1/SHRINK : 1);
+    });
+    cur = dst;
+  }
+  if (stage >= 6) {
+    if (on("on_sbt")) cur = boxBlur(cur, v("sb_r"), v("sb_it"), 0, false);
+    if (on("on_sbt") || on("on_fill")) {
+      var dst2 = others(cur)[0];
+      run(P.post, cur, dst2, function (p) {
+        gl.uniform1f(p.u("sbtOn"), on("on_sbt") ? 1 : 0); gl.uniform1f(p.u("aib"), v("sb_ib")/255); gl.uniform1f(p.u("aiw"), v("sb_iw")/255);
+        gl.uniform1f(p.u("fillOn"), on("on_fill") ? 1 : 0); gl.uniform3fv(p.u("fillC"), hex($("fill_c").value));
+      });
+      cur = dst2;
+    }
+  }
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texOrig);
+  run(P.out, cur, null, function (p) {
+    gl.uniform1i(p.u("orig"), 1);
+    gl.uniform1i(p.u("view"), state.hold ? 0 : state.view); gl.uniform1i(p.u("bm"), +$("bm").value);
+    gl.uniform1f(p.u("op"), v("op")/100); gl.uniform1f(p.u("checker"), on("checker") ? 1 : 0);
+    gl.uniform1f(p.u("split"), state.split < 0 || state.hold ? -1 : state.split*W);
+  });
+  gl.activeTexture(gl.TEXTURE0);
+  $("hud").textContent = VIEW_NAMES[state.hold ? 0 : state.view] + (state.view === 1 && stage < 6 ? " · " + $("stage").selectedOptions[0].text : "") +
+    " · " + W + "×" + H + (angle > 0 ? " · 실제 격자 " + gridEff.toFixed(1) + "px" : "");
+}
+
+var raf = 0;
+function draw() {
+  RANGES.forEach(function (id) { var o = $(id).parentNode.querySelector("output"); if (o) o.textContent = $(id).value; });
+  ["tint","lev","un","blur","ball","sbt","fill"].forEach(function (k) { $("on_" + k).closest("section").classList.toggle("off", !on("on_" + k)); });
+  $("ae").textContent = JSON.stringify(settings(), null, 1);
+  if (!raf) raf = requestAnimationFrame(function () { raf = 0; render(); });
+}
+
+// ---------- AE로 넘길 값 (Halftone_Studio.jsx가 읽는 형식) ----------
+function settings() {
+  return {
+    ldep: "halftone", version: 2,
+    tint: { on: on("on_tint"), amount: v("tint_amt") },
+    levels: { on: on("on_lev"), inputBlack: v("lv_ib"), inputWhite: v("lv_iw"), gamma: v("lv_g"), outputBlack: v("lv_ob"), outputWhite: v("lv_ow") },
+    unmult: { on: on("on_un") },
+    blur: { on: on("on_blur"), radius: v("bl_r"), iterations: v("bl_it"), dimensions: +$("bl_dim").value + 1, repeatEdge: on("bl_rep") },
+    ball: { on: on("on_ball"), gridSpacing: v("ba_g"), ballSize: v("ba_s"), angle: v("ba_ang") },
+    sizeByTone: { on: on("on_sbt"), radius: v("sb_r"), iterations: v("sb_it"), alphaInputBlack: v("sb_ib"), alphaInputWhite: v("sb_iw") },
+    fill: { on: on("on_fill"), color: $("fill_c").value },
+    composite: { mode: $("bm").selectedOptions[0].text, opacity: v("op") }
+  };
+}
+
+// ---------- 이미지 ----------
+function setImage(source, name) {
+  var w = source.naturalWidth || source.width, h = source.naturalHeight || source.height;
+  var s = Math.min(1, MAX_SIDE / Math.max(w, h));
+  var c = document.createElement("canvas"); c.width = Math.round(w*s); c.height = Math.round(h*s);
+  c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
+  var nt = mkTex(c.width, c.height, c);   // file:// 등으로 막히면 여기서 예외
+  W = cv.width = c.width; H = cv.height = c.height;
+  if (texOrig) gl.deleteTexture(texOrig);
+  T.forEach(function (t) { if (t.fb) gl.deleteFramebuffer(t.fb); gl.deleteTexture(t); });
+  texOrig = nt;
+  T = [mkTex(W, H), mkTex(W, H), mkTex(W, H), mkTex(W, H)];
+  state.name = name;
+  $("info").textContent = name + " · " + W + "×" + H + (s < 1 ? " (긴 변 " + MAX_SIDE + "px로 축소)" : "") + (FLOAT_OK ? "" : " · 8bit 계산");
+  updateTags(); draw();
+}
+function sample() {
+  var c = document.createElement("canvas"); c.width = 1600; c.height = 900; var x = c.getContext("2d");
+  var g = x.createLinearGradient(0, 0, 1600, 900); g.addColorStop(0, "#e8704f"); g.addColorStop(1, "#f6c9b8");
+  x.fillStyle = g; x.fillRect(0, 0, 1600, 900);
+  x.fillStyle = "#fff"; x.beginPath(); x.ellipse(800, 150, 560, 60, 0, 0, Math.PI*2); x.fill();
+  x.beginPath(); x.arc(1300, 520, 90, 0, Math.PI*2); x.fill();
+  return c;
+}
+function loadFile(f) {
+  if (!f || !/^image\//.test(f.type)) return;
+  var url = URL.createObjectURL(f), im = new Image();
+  im.onload = function () { setImage(im, f.name); URL.revokeObjectURL(url); };
+  im.src = url;
+}
+
+// ---------- UI ----------
+var VIEW_NAMES = ["원본 (Before)", "효과만 (Effect)", "합성 (After)"];
+RANGES.concat(["fill_c"]).forEach(function (id) { $(id).addEventListener("input", draw); });
+CHECKS.concat(SELECTS).forEach(function (id) { $(id).addEventListener("change", draw); });
+$("stage").addEventListener("change", function () { if (+$("stage").value < 6 && state.view !== 1) setView(1); });
+
+var drop = $("drop");
+drop.onclick = function () { $("file").click(); };
+$("file").onchange = function (e) { loadFile(e.target.files[0]); e.target.value = ""; };
+["dragenter","dragover"].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); }); });
+document.addEventListener("dragleave", function (e) { if (e.target === document.documentElement) drop.classList.remove("over"); });
+document.addEventListener("drop", function (e) { e.preventDefault(); drop.classList.remove("over"); loadFile(e.dataTransfer.files[0]); });
+document.addEventListener("paste", function (e) { var it = [].slice.call(e.clipboardData.items).filter(function (i) { return /^image\//.test(i.type); })[0]; if (it) loadFile(it.getAsFile()); });
+
+var VBTN = [].slice.call($("views").children);
+function setView(n) { state.view = n; VBTN.forEach(function (b) { b.classList.toggle("on", +b.dataset.v === n); }); updateTags(); draw(); }
+VBTN.forEach(function (b) { b.onclick = function () { setView(+b.dataset.v); }; });
+document.addEventListener("keydown", function (e) {
+  if (e.target.tagName === "SELECT" || (e.target.tagName === "INPUT" && e.target.type !== "range" && e.target.type !== "checkbox")) return;
+  var i = ["1","2","3"].indexOf(e.key); if (i >= 0) VBTN[i].click();
+});
+function updateTags() {
+  var show = state.split >= 0;
+  $("tagL").classList.toggle("show", show); $("tagR").classList.toggle("show", show);
+  if (!show) return;
+  var r = cv.getBoundingClientRect();
+  $("tagR").textContent = "After · " + VIEW_NAMES[state.view];
+  $("tagL").style.left = (r.left + 10) + "px"; $("tagL").style.top = (r.top + 10) + "px";
+  $("tagR").style.left = (r.right - $("tagR").offsetWidth - 10) + "px"; $("tagR").style.top = (r.top + 10) + "px";
+}
+$("split").onclick = function () {
+  state.split = state.split >= 0 ? -1 : 0.5;
+  this.classList.toggle("on", state.split >= 0); cv.classList.toggle("splitting", state.split >= 0);
+  if (state.split >= 0 && state.view === 0) setView(2); else { updateTags(); draw(); }
+};
+var dragging = false;
+function moveSplit(e) { var r = cv.getBoundingClientRect(); state.split = Math.min(1, Math.max(0, (e.clientX - r.left)/r.width)); draw(); }
+cv.addEventListener("mousedown", function (e) { if (state.split >= 0) { dragging = true; moveSplit(e); } });
+window.addEventListener("mousemove", function (e) { if (dragging) moveSplit(e); });
+window.addEventListener("mouseup", function () { dragging = false; if (state.hold) { state.hold = false; draw(); } });
+window.addEventListener("resize", updateTags);
+$("stage-wrap").addEventListener("scroll", updateTags);
+$("zoom").onclick = function () { var a = $("stage-wrap").classList.toggle("actual"); this.textContent = a ? "화면에 맞추기" : "1:1 보기"; updateTags(); };
+$("hold").onmousedown = function () { state.hold = true; draw(); };
+
+$("reset").onclick = function () {
+  RANGES.concat(SELECTS, ["fill_c"]).forEach(function (id) { $(id).value = DEFAULTS[id]; });
+  CHECKS.forEach(function (id) { $(id).checked = DEFAULTS[id]; });
+  draw();
+};
+$("copy").onclick = function () {
+  navigator.clipboard.writeText(JSON.stringify(settings())).then(function () {
+    $("copy").textContent = "복사됨"; setTimeout(function () { $("copy").textContent = "AE 값 복사"; }, 1200); });
+};
+$("png").onclick = function () {
+  render();
+  var a = document.createElement("a"); a.download = "Halftone_Studio_" + state.name.replace(/\.[^.]+$/, "").replace(/[^\w가-힣-]+/g, "_") + ".png";
+  a.href = cv.toDataURL("image/png"); a.click();
+};
+
+window.__ldep = { draw: draw, render: render, settings: settings, state: state };
+(function () {
+  var im = new Image();
+  im.onload = function () { try { setImage(im, "기본 이미지 (default.jpg)"); } catch (e) { setImage(sample(), "예시 이미지"); } };
+  im.onerror = function () { setImage(sample(), "예시 이미지"); };
+  im.src = "default.jpg";
+})();
+})();
+</script>
+</body>
+</html>
