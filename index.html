@@ -21,6 +21,10 @@
   section h2 .mn { margin-left:auto; font-size:10px; font-weight:400; color:var(--dim); font-family: ui-monospace, Menlo, monospace; }
   section h2 input { margin:0; }
   .row { margin-bottom:8px; }
+  .compsize { display:flex; align-items:center; gap:6px; margin-bottom:6px; }
+  .compsize input { width:72px; background:#141518; color:var(--rec); border:1px solid var(--line); border-radius:4px; padding:4px 6px; text-align:right; font:inherit; }
+  .compsize input:focus { outline:none; border-color:var(--rec); }
+  .compsize button { margin-left:auto; }
   .row label { display:flex; justify-content:space-between; font-size:12px; margin-bottom:2px; }
   :root { --rec:#5aa9ff; --norec:#999999; }
   .row label { align-items:center; }
@@ -106,6 +110,15 @@
     </div>
   </section>
 
+  <section id="s-comp">
+    <h2>Comp size <span class="mn">AE 컴프 크기 (px)</span></h2>
+    <div class="body">
+      <div class="compsize"><input type="number" id="comp_w" min="16" max="8192" step="1" placeholder="가로"> <span>×</span> <input type="number" id="comp_h" min="16" max="8192" step="1" placeholder="세로">
+        <button id="comp_img" title="올린 이미지 크기로">이미지 크기</button></div>
+      <p class="note">이미지를 이 크기에 맞춰(가운데, 화면을 채우게) 계산한다. 블러 반경·점 간격 같은 px 값이 AE 컴프와 같아진다. 비우면 이미지 크기 그대로.<br>AE에서 원본 레이어가 컴프와 크기가 다르거나 Scale이 100%가 아니면, 이펙트는 그 레이어의 원래 크기로 계산된다.</p>
+    </div>
+  </section>
+
   <section id="s-tint">
     <h2><input type="checkbox" id="on_tint" checked><span class="n">①</span> Tint <span class="mn">ADBE Tint</span></h2>
     <div class="body">
@@ -146,7 +159,8 @@
       <div class="row"><label>Grid Spacing <input type="number" class="num"></label><input type="range" id="ba_g" min="1" max="40" step="1" value="3"></div>
       <div class="row"><label>Ball Size <input type="number" class="num"></label><input type="range" id="ba_s" min="0" max="200" step="1" value="30"></div>
       <div class="row"><label>망점 각도 (Transform으로 회전, °) <input type="number" class="num"></label><input type="range" id="ba_ang" min="0" max="90" step="1" value="45"></div>
-      <p class="note">각도를 주면 AE에서는 Transform(회전, Scale 100%) → Ball → Transform(되돌림)으로 만든다. 점 간격·크기는 각도와 관계없이 같다.</p>
+      <p class="note">각도를 주면 AE에서는 Transform(회전, Scale 100%) → Ball → Transform(되돌림)으로 만든다. 점 간격·크기는 각도와 관계없이 같다.<br>
+      AE의 CC Ball Action은 레이어 안에 다 들어가는 칸에만 점을 그려 가장자리가 빈다. 그래서 스크립트가 Ball 앞(3단은 COLOR 사본)에 ⑤· Edge Extend(Motion Tile, Mirror Edges)를 넣어 프레임 끝까지 채운다. 이 페이지도 끝까지 그린다.</p>
     </div>
   </section>
 
@@ -210,7 +224,7 @@ var gl = cv.getContext("webgl2", { preserveDrawingBuffer: true, premultipliedAlp
 if (!gl) { document.body.innerHTML = "<p style='padding:20px'>WebGL2를 쓸 수 없는 브라우저입니다. Chrome에서 열어 주세요.</p>"; return; }
 var FLOAT_OK = !!gl.getExtension("EXT_color_buffer_float");
 
-var MAX_SIDE = 2560;
+var MAX_SIDE = 4096;   // 계산 해상도 상한 (Comp size가 이보다 크면 줄여서 계산하고 알려 줌)
 // AE의 CC Ball Action은 불투명하지 않은 칸에 공을 그리지 않는다.
 // Fast Box Blur(Repeat Edge Pixels 끔)는 프레임 가장자리를 반투명하게 만들므로, 그 폭만큼 공을 빼야 AE와 같다.
 // CC Ball Action 점 면적 (흰 단색 레이어에서 AE 2026으로 측정, 2026-12-13). 칸 면적 대비 점이 덮는 비율.
@@ -509,16 +523,25 @@ function settings() {
     fill: { on: on("on_fill"), color: $("fill_c").value },
     composite: { mode: $("bm").selectedOptions[0].text, opacity: v("op") },
     workingSpace: $("ws").value === "1" ? "Rec.709 Gamma 2.4" : "None",
-    structure: on("st3") ? 3 : 2
+    structure: on("st3") ? 3 : 2,
+    compSize: compSize() ? { width: compSize()[0], height: compSize()[1] } : { width: W, height: H }
   };
 }
 
 // ---------- 이미지 ----------
+function compSize() {
+  var cw = Math.round(+$("comp_w").value || 0), ch = Math.round(+$("comp_h").value || 0);
+  return (cw >= 16 && ch >= 16) ? [cw, ch] : null;
+}
 function setImage(source, name) {
+  state.src = source;
   var w = source.naturalWidth || source.width, h = source.naturalHeight || source.height;
-  var s = Math.min(1, MAX_SIDE / Math.max(w, h));
-  var c = document.createElement("canvas"); c.width = Math.round(w*s); c.height = Math.round(h*s);
-  c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
+  var cs = compSize(), tw = cs ? cs[0] : w, th = cs ? cs[1] : h;
+  var s = Math.min(1, MAX_SIDE / Math.max(tw, th));
+  var c = document.createElement("canvas"); c.width = Math.round(tw*s); c.height = Math.round(th*s);
+  // 컴프 크기에 맞춰 가운데 정렬, 화면을 채우게 (비율이 같으면 그대로 늘리거나 줄임)
+  var k = Math.max(c.width / w, c.height / h), dw = w*k, dh = h*k;
+  c.getContext("2d").drawImage(source, (c.width - dw)/2, (c.height - dh)/2, dw, dh);
   var nt = mkTex(c.width, c.height, c);   // file:// 등으로 막히면 여기서 예외
   W = cv.width = c.width; H = cv.height = c.height;
   if (texOrig) gl.deleteTexture(texOrig);
@@ -526,7 +549,8 @@ function setImage(source, name) {
   texOrig = nt;
   T = [mkTex(W, H), mkTex(W, H), mkTex(W, H), mkTex(W, H)];
   state.name = name;
-  $("info").textContent = name + " · " + W + "×" + H + (s < 1 ? " (긴 변 " + MAX_SIDE + "px로 축소)" : "") + (FLOAT_OK ? "" : " · 8bit 계산");
+  $("info").textContent = name + " · 이미지 " + w + "×" + h + (cs ? " → 컴프 " + tw + "×" + th : "") +
+    (s < 1 ? " · 계산은 " + W + "×" + H + "로 축소 (px 값이 AE와 달라짐)" : "") + (FLOAT_OK ? "" : " · 8bit 계산");
   updateTags(); draw();
 }
 function sample() {
@@ -604,6 +628,19 @@ $("stage-wrap").addEventListener("scroll", updateTags);
 $("zoom").onclick = function () { var a = $("stage-wrap").classList.toggle("actual"); this.textContent = a ? "화면에 맞추기" : "1:1 보기"; updateTags(); };
 $("hold").onmousedown = function () { state.hold = true; draw(); };
 
+// Comp size: 바꾸면 이미지를 그 크기로 다시 만든다
+function applyComp() { if (state.src) setImage(state.src, state.name); }
+["comp_w", "comp_h"].forEach(function (id) {
+  $(id).addEventListener("change", applyComp);
+  $(id).addEventListener("keydown", function (e) { e.stopPropagation(); if (e.key === "Enter") this.blur(); });
+  $(id).addEventListener("focus", function () { this.select(); });
+});
+$("comp_img").onclick = function () {
+  if (!state.src) return;
+  $("comp_w").value = state.src.naturalWidth || state.src.width;
+  $("comp_h").value = state.src.naturalHeight || state.src.height;
+  applyComp();
+};
 $("reset").onclick = function () {
   RANGES.concat(SELECTS, ["fill_c"]).forEach(function (id) { $(id).value = DEFAULTS[id]; });
   CHECKS.forEach(function (id) { $(id).checked = DEFAULTS[id]; });

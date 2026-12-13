@@ -181,13 +181,22 @@
         L.property("ADBE Transform Group").property("ADBE Opacity").setValue(S.composite.opacity);
         src.selected = false;
         L.selected = true;
-        // 페이지는 AE 작업 색 공간을 흉내 내서 계산한다. 다르면 결과 밝기가 달라지므로 알려 준다
+        // 페이지 계산 조건과 AE가 다르면 결과가 달라질 수 있으므로 완료 뒤 한 번에 알려 준다
+        var notes = [];
         try {
             var wsNow = String(app.project.workingSpace || "None");
             var wsPage = S.workingSpace || "Rec.709 Gamma 2.4";
             if (wsNow.toLowerCase().indexOf(wsPage === "None" ? "none" : "2.4") < 0 && !(wsPage === "None" && (wsNow === "" || /srgb/i.test(wsNow))))
-                alert("Halftone Studio: 완료.\n\n참고: 이 프로젝트의 작업 색 공간은 \"" + wsNow + "\"이고, 페이지는 \"" + wsPage + "\" 기준으로 맞췄습니다.\n밝기가 페이지와 조금 다를 수 있습니다.");
+                notes.push("작업 색 공간: 프로젝트 \"" + wsNow + "\", 페이지 \"" + wsPage + "\" → 밝기가 조금 다를 수 있습니다.");
         } catch (e3) {}
+        if (S.compSize && (S.compSize.width != comp.width || S.compSize.height != comp.height))
+            notes.push("컴프 크기: AE " + comp.width + "×" + comp.height + ", 페이지 " + S.compSize.width + "×" + S.compSize.height +
+                       " → 점 간격·블러 크기가 화면 대비 다르게 보입니다. 페이지의 Comp size를 맞춰 주세요.");
+        var sc = src.property("ADBE Transform Group").property("ADBE Scale").value;
+        if (src.width != comp.width || src.height != comp.height || Math.abs(sc[0] - 100) > 0.01 || Math.abs(sc[1] - 100) > 0.01)
+            notes.push("원본 레이어가 컴프와 크기가 다르거나 Scale이 100%가 아닙니다 (" + src.width + "×" + src.height + ", Scale " +
+                       Math.round(sc[0]) + "%). 이펙트는 레이어 원래 크기로 계산되므로 점 크기가 페이지와 다를 수 있습니다.");
+        if (notes.length) alert("Halftone Studio: 완료.\n\n참고\n- " + notes.join("\n- "));
     } catch (e) {
         try { if (L) L.remove(); } catch (e2) {}
         try { if (P) P.remove(); } catch (e4) {}
