@@ -120,7 +120,7 @@
 
   <section id="s-un">
     <h2><input type="checkbox" id="on_un" checked><span class="n">③</span> Unmult <span class="mn">ADBE Unmult</span></h2>
-    <div class="body"><p class="note">검은 부분을 투명하게 (알파 = RGB 중 최댓값). 조절값 없음.</p></div>
+    <div class="body"><p class="note">검은 부분을 투명하게 (알파 = RGB 중 최댓값). 조절값 없음.<br>AE에서는 CC Ball Action 뒤에 넣는다 (Ball Action이 반투명한 곳엔 공을 그리지 않아서). 결과는 같다.</p></div>
   </section>
 
   <section id="s-blur">
@@ -204,6 +204,28 @@ var FLOAT_OK = !!gl.getExtension("EXT_color_buffer_float");
 
 var MAX_SIDE = 2560;
 var SHRINK = 0.55;   // 망점 각도용 Transform 축소율 (AE 스크립트와 같게)
+// 각도를 줄 때 축소된 레이어에 쓸 Grid Spacing (AE 스크립트와 같은 식)
+function gridForAngle(G) { return Math.max(1, Math.round(((2*G + 2)*SHRINK - 2) / 2)); }
+// AE의 CC Ball Action은 불투명하지 않은 칸에 공을 그리지 않는다.
+// Fast Box Blur(Repeat Edge Pixels 끔)는 프레임 가장자리를 반투명하게 만들므로, 그 폭만큼 공을 빼야 AE와 같다.
+function edgeCut() {
+  if (!on("on_blur") || on("bl_rep")) return [0, 0];
+  var r = v("bl_r"), it = Math.round(v("bl_it")), dim = +$("bl_dim").value;
+  var pad = Math.ceil(r*it) + 2, n = pad + Math.ceil(r*it)*2 + 4, a = [];
+  for (var i = 0; i < n; i++) a.push(i < pad ? 0 : 1);
+  var fl = Math.floor(r), fr = r - fl;
+  for (var k = 0; k < it; k++) {
+    var b = [];
+    for (var i = 0; i < n; i++) {
+      var sum = 0; for (var j = -fl; j <= fl; j++) { var q = i + j; sum += q < 0 ? 0 : (q >= n ? 1 : a[q]); }
+      var l = i - fl - 1, h = i + fl + 1; sum += fr * ((l < 0 ? 0 : a[l]) + (h >= n ? 1 : a[h]));
+      b.push(sum / (2*r + 1));
+    }
+    a = b;
+  }
+  var c = 0; for (var i = pad; i < n; i++) { if (a[i] >= 0.998) { c = i - pad; break; } }
+  return [dim === 2 ? 0 : c, dim === 1 ? 0 : c];
+}
 
 // ---------- 셰이더 ----------
 var VS = "#version 300 es\nin vec2 p; out vec2 uv; void main(){ uv = p*0.5+0.5; gl_Position = vec4(p,0.,1.); }";
@@ -241,7 +263,7 @@ var FS_BOX = HEAD + [
 
 // ⑤ CC Ball Action: 격자 칸 중심의 색·알파를 가진 원 (각도 > 0이면 축소·회전한 격자)
 var FS_BALL = HEAD + [
-"uniform float grid, bsize, ang, shrink;",
+"uniform float grid, diam, ang, shrink; uniform vec2 cut;",
 "mat2 rot(float a){ float s=sin(a), c=cos(a); return mat2(c,s,-s,c); }",
 "void main(){",
 "  vec2 px = uv*res, ctr = res*0.5;",
@@ -250,7 +272,8 @@ var FS_BALL = HEAD + [
 "  vec2 cc = (id+0.5)*grid;",
 "  vec2 cpx = (ang != 0.0) ? rot(ang)*cc+ctr : cc;",
 "  vec4 c = texture(src, clamp(cpx, vec2(0.5), res-0.5)/res);",
-"  float R = 0.5*grid*bsize;",
+"  if (any(lessThan(cpx, cut)) || any(greaterThan(cpx, res-cut))) c = vec4(0.0);",  // AE: 블러로 반투명해진 가장자리 칸엔 공을 그리지 않음
+"  float R = 0.5*diam;",
 "  float m = clamp((R - length(q-cc))/max(shrink, 1.0) + 0.5, 0.0, 1.0);",   // 각도를 주면 축소 후 되돌린 만큼 가장자리가 부드러움
 "  o = c*m;",
 "}"].join("\n");
@@ -370,11 +393,15 @@ function render() {
   var cur = T[0];
   if (on("on_blur") && stage >= 4) cur = boxBlur(cur, v("bl_r"), v("bl_it"), +$("bl_dim").value, on("bl_rep"));
   var angle = v("ba_ang");
-  var gridEff = angle > 0 ? Math.max(1, Math.round(v("ba_g")*SHRINK)) / SHRINK : v("ba_g");
+  // AE 실측 (2026-12-13): 점 간격(px) = Grid Spacing × 2 + 2, 점 지름(px) ≈ 간격 × Ball Size / 50 − 1, Grid Spacing은 정수
+  var G = Math.round(v("ba_g")), gridEff, diamEff;
+  if (angle > 0) { var Gs = gridForAngle(G), ps = 2*Gs + 2; gridEff = ps / SHRINK; diamEff = Math.max(0, ps*v("ba_s")/50 - 1) / SHRINK; }
+  else { gridEff = 2*G + 2; diamEff = Math.max(0, gridEff*v("ba_s")/50 - 1); }
+  var cut = edgeCut();
   if (on("on_ball") && stage >= 5) {
     var dst = others(cur)[0];
     run(P.ball, cur, dst, function (p) {
-      gl.uniform1f(p.u("grid"), gridEff); gl.uniform1f(p.u("bsize"), v("ba_s")/100);
+      gl.uniform1f(p.u("grid"), gridEff); gl.uniform1f(p.u("diam"), diamEff); gl.uniform2f(p.u("cut"), cut[0], cut[1]);
       gl.uniform1f(p.u("ang"), angle*Math.PI/180); gl.uniform1f(p.u("shrink"), angle > 0 ? 1/SHRINK : 1);
     });
     cur = dst;
@@ -399,7 +426,7 @@ function render() {
   });
   gl.activeTexture(gl.TEXTURE0);
   $("hud").textContent = VIEW_NAMES[state.hold ? 0 : state.view] + (state.view === 1 && stage < 6 ? " · " + $("stage").selectedOptions[0].text : "") +
-    " · " + W + "×" + H + (angle > 0 ? " · 실제 격자 " + gridEff.toFixed(1) + "px" : "");
+    " · " + W + "×" + H + (on("on_ball") ? " · 점 간격 " + (+gridEff.toFixed(1)) + "px · 지름 " + (+diamEff.toFixed(1)) + "px" : "");
 }
 
 var raf = 0;

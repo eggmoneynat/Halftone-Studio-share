@@ -101,25 +101,33 @@
             setv(lv, "Output Black", S.levels.outputBlack * sc);
             setv(lv, "Output White", S.levels.outputWhite * sc);
         }
-        if (S.unmult.on) addFx(L, "ADBE Unmult", "③ Unmult");
         if (S.blur.on) addBoxBlur(L, "④ Fast Box Blur", S.blur.radius, S.blur.iterations, S.blur.dimensions, S.blur.repeatEdge);
 
         if (S.ball.on) {
             var ang = S.ball.angle || 0;
             if (ang) {
                 var t1 = addFx(L, "ADBE Geometry2", "⑤a Screen In");
-                setv(t1, "Scale", SHRINK);
-                setv(t1, "Rotation", ang);
+                setv(t1, "ADBE Geometry2-0011", 1);      // Uniform Scale
+                setv(t1, "ADBE Geometry2-0003", SHRINK); // Scale (Height, Uniform이면 가로세로 같이)
+                setv(t1, "ADBE Geometry2-0007", ang);    // Rotation
             }
             var ba = addFx(L, "CC Ball Action", "⑤ CC Ball Action");
-            setv(ba, "Grid Spacing", ang ? Math.max(1, Math.round(S.ball.gridSpacing * SHRINK / 100)) : S.ball.gridSpacing);
+            // AE 실측: 점 간격(px) = Grid Spacing × 2 + 2 (정수만). 각도를 주면 축소된 레이어에서 같은 간격이 되게 환산
+            var G = Math.round(S.ball.gridSpacing);
+            setv(ba, "Grid Spacing", ang ? Math.max(1, Math.round(((2 * G + 2) * SHRINK / 100 - 2) / 2)) : G);
             setv(ba, "Ball Size", S.ball.ballSize);
+            // 기본 Shading은 -75(입체 공). 페이지는 평평한 점이라 0으로 맞춤
+            setv(ba, "CC Ball Action-0010", S.ball.shading == null ? 0 : S.ball.shading);
             if (ang) {
                 var t2 = addFx(L, "ADBE Geometry2", "⑤b Screen Out");
-                setv(t2, "Scale", 10000 / SHRINK);
-                setv(t2, "Rotation", -ang);
+                setv(t2, "ADBE Geometry2-0011", 1);
+                setv(t2, "ADBE Geometry2-0003", 10000 / SHRINK);
+                setv(t2, "ADBE Geometry2-0007", -ang);
             }
         }
+        // Unmult는 Ball Action 뒤에: CC Ball Action은 반투명한 칸에 공을 그리지 않는다.
+        // (Tint→Levels→Blur→Ball→Unmult는 Tint→Levels→Unmult→Blur→Ball과 같은 결과)
+        if (S.unmult.on) addFx(L, "ADBE Unmult", "③ Unmult");
         if (S.sizeByTone.on) {
             addBoxBlur(L, "⑥ Dot Blur", S.sizeByTone.radius, S.sizeByTone.iterations, 1, false);
             var al = addFx(L, "ADBE Easy Levels2", "⑥ Dot Size (Alpha)");
@@ -138,7 +146,8 @@
         src.selected = false;
         L.selected = true;
     } catch (e) {
-        alert("Halftone Studio: " + e.toString() + "\n\n만들던 레이어는 Edit > Undo로 되돌릴 수 있습니다.");
+        try { if (L) L.remove(); } catch (e2) {}
+        alert("Halftone Studio: " + e.toString() + "\n\n만들던 레이어는 지웠습니다. 원본은 그대로입니다.");
     }
     app.endUndoGroup();
 })();
