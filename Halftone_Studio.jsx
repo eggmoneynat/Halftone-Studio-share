@@ -96,6 +96,8 @@
         L.moveBefore(src);
         // 원본 레이어에 이미 있던 이펙트는 그대로 두고 그 뒤에 쌓는다 (원본과 같은 그림에서 시작)
         C = L; T = L;
+        // 가장자리 여백 방지용 확장 폭 (아래 Edge Extend 참고)
+        var margin = S.ball.on ? (2 * Math.round(S.ball.gridSpacing) + 2) * 2 + 4 : 0;
         if (S.structure == 3) {
             // 사본을 프리컴프로 (위치·이펙트 그대로 안으로) → 안에 COLOR 사본 + TEXTURE 조정 레이어
             var idx = L.index;
@@ -103,6 +105,13 @@
             L = comp.layer(idx);
             L.label = 9;
             C = P.layer(1);
+            if (margin) {
+                // 프리컴프를 사방 margin만큼 키워 텍스처가 프레임 밖까지 그려지게 (보이는 위치는 그대로)
+                P.width = P.width + 2 * margin; P.height = P.height + 2 * margin;
+                var cp = C.property("ADBE Transform Group").property("ADBE Position");
+                var cv = cp.value; cp.setValue([cv[0] + margin, cv[1] + margin]);
+                L.property("ADBE Transform Group").property("ADBE Anchor Point").setValue([P.width / 2, P.height / 2]);
+            }
             C.name = "COLOR " + src.name.substr(0, 20);
             C.label = 9;
             T = P.layers.addSolid([1, 1, 1], "TEXTURE", P.width, P.height, P.pixelAspect, P.duration);
@@ -127,6 +136,12 @@
 
         if (S.ball.on) {
             var ang = S.ball.angle || 0;
+            // CC Ball Action은 레이어 안에 다 들어가는 칸에만 점을 그려서 프레임 가장자리에 점 하나 간격 미만의 여백이 생긴다
+            // (45°면 더 커짐). Motion Tile(Mirror Edges)로 가장자리를 점 2~3개만큼 밖으로 늘려 여백을 프레임 밖으로 민다.
+            var ex = addFx(C, "ADBE Tile", "⑤· Edge Extend");
+            setv(ex, "Output Width", 100 * (C.width + 2 * margin) / C.width);
+            setv(ex, "Output Height", 100 * (C.height + 2 * margin) / C.height);
+            setv(ex, "Mirror Edges", 1);
             if (ang) {
                 var t1 = addFx(T, "ADBE Geometry2", "⑤a Screen In");
                 setv(t1, "ADBE Geometry2-0011", 1);      // Uniform Scale
